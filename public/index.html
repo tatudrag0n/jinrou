@@ -62,6 +62,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   <div class="card">
     <h2>遊び方を選ぶ</h2>
     <button id="btnGoOnline" style="background:var(--blue);color:#fff">🌐 オンラインで遊ぶ（チャット機能なし）</button>
+    <button id="btnGoSearch" style="background:var(--card2);color:var(--text);border:1px solid var(--line)">🔍 部屋を探す（公開ルーム一覧）</button>
     <p class="muted" style="margin-top:8px">オンラインは部屋コードを共有して参加します。議論は通話や対面でしてください。このゲーム内にチャットはありません。下の設定は、1台を回して遊ぶローカルモード用です。</p>
   </div>
   <div class="card">
@@ -149,7 +150,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <h3 style="margin-top:18px">部屋に参加する</h3>
     <input type="text" id="onRoomCode" maxlength="4" placeholder="部屋コード（例：AB3K）" style="text-transform:uppercase">
     <button class="sub" id="btnJoinRoom">この部屋に参加する</button>
-    <h3 style="margin-top:18px">🔍 部屋を探す</h3>
+    <h3 style="margin-top:18px" id="roomSearchHead">🔍 部屋を探す</h3>
     <p class="muted">公開中の部屋の一覧です。ホスト名や部屋コードで絞り込めます。</p>
     <input type="text" id="onSearchQ" placeholder="ホスト名・部屋コードで検索">
     <button class="sub" id="btnSearchRooms">検索する／更新</button>
@@ -815,6 +816,7 @@ $("btnHelp2").onclick=()=>openHelp("scr-online");
 $("btnHelp3").onclick=()=>openHelp("scr-ogame");
 $("btnHelpBack").onclick=()=>{ show(helpReturn); if(helpReturn==="scr-ogame") refreshOnline(); };
 $("btnGoOnline").onclick=()=>{ show("scr-online"); loadRooms(); };
+$("btnGoSearch").onclick=()=>{ show("scr-online"); loadRooms(); setTimeout(()=>{ const el=$("roomSearchHead"); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },50); };
 $("btnBackLocal").onclick=()=>{ show("scr-setup"); };
 async function api(path, opts){
   const r=await fetch(path, opts);
