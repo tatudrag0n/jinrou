@@ -193,6 +193,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <h3>経過</h3>
     <div class="log" id="ogLog"></div>
   </div>
+  <button class="sub" id="ogRefresh">🔄 画面を更新する</button>
   <button class="sub" id="btnHelp3">📖 役職とルールの説明を見る</button>
   <button class="sub" id="ogLeave">部屋を出る（トップに戻る）</button>
 </section>
@@ -862,11 +863,26 @@ $("onSearchQ").addEventListener("input",()=>{ clearTimeout(searchDeb); searchDeb
 function startOnlinePolling(){ show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
 $("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
 window.addEventListener("pagehide",()=>{ if(O&&navigator.sendBeacon){ try{ navigator.sendBeacon("/api/leave", new Blob([JSON.stringify({room:O.room,pid:O.pid,token:O.token})],{type:"application/json"})); }catch(e){} } });
+let oFailCount=0;
 async function refreshOnline(){
   if(!O) return;
-  try{ const v=await api("/api/state?room="+O.room+"&pid="+O.pid+"&token="+O.token); renderOnline(v); }
-  catch(e){ $("ogMsg").innerHTML="<p style='color:var(--red)'>"+e.message+"</p>"; if(oTimer)clearInterval(oTimer); }
+  try{
+    const v=await api("/api/state?room="+O.room+"&pid="+O.pid+"&token="+O.token);
+    oFailCount=0;
+    renderOnline(v);
+  }catch(e){
+    if(/認証エラー/.test(e.message)){
+      if(oTimer)clearInterval(oTimer);
+      $("ogMsg").innerHTML="<p style='color:var(--red)'>"+e.message+" 最初から入り直してください。</p>";
+      return;
+    }
+    // 一時的な通信エラーではポーリングを止めない（画面が固まる原因になるため）
+    oFailCount++;
+    if(oFailCount>=3) $("ogPhase").textContent="⚠️ 通信が不安定です。再接続を試しています…（"+oFailCount+"回目）";
+  }
 }
+$("ogRefresh").onclick=()=>{ oFailCount=0; if(O){ if(!oTimer) startOnlinePolling(); else refreshOnline(); } };
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
 function renderOnline(v){
   $("ogRoom").textContent=v.room;
   const phaseLabel={lobby:"ロビー：参加者を待っています",night:v.day+"日目の夜",morning:v.day+"日目の朝",discussion:v.day+"日目の議論",voting:v.day+"日目の投票",voteResult:v.day+"日目の投票結果",hunterShot:"ハンターの道連れ",end:"ゲーム終了"};
