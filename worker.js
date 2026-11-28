@@ -222,6 +222,21 @@ export class RoomDO {
       if(d.mediumResult && d.mediumResult.forId===me.id && me.role==="medium") v.mediumResult=d.mediumResult;
     }
     if(d.phase==="end"){ v.allRoles=d.players.map(p=>({name:p.name, role:ROLE_DEFS[p.role].name, alive:p.alive})); }
+    // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
+    v.waitingFor=[];
+    if(d.phase==="night" && d.night){
+      const n=d.night;
+      if(d.day>1 && n.kill===null && this.wolves().some(p=>!p.left)) v.waitingFor.push("人狼");
+      const sr=d.players.find(p=>p.alive&&p.role==="seer");
+      if(sr && !n.seerActed && !sr.left) v.waitingFor.push("占い師");
+      const kn=d.players.find(p=>p.alive&&p.role==="knight");
+      if(kn && d.day>1 && !n.knightActed && !kn.left) v.waitingFor.push("騎士");
+      const nk=d.players.find(p=>p.alive&&p.role==="nekomata"&&!p.nekoUsed);
+      if(nk && d.day>1 && !n.nekoActed && !nk.left && d.players.some(p=>!p.alive)) v.waitingFor.push("猫又");
+    }
+    if(d.phase==="voting"){
+      v.waitingFor=this.alive().filter(p=>!p.left && d.votes[p.id]===undefined).map(p=>p.name);
+    }
     // pending action for me
     v.action=null; v.acted=false; v.canAdvance=false;
     if(me && d.phase==="hunterShot"){
