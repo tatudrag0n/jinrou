@@ -167,11 +167,13 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <p class="muted">部屋コード</p>
     <div style="font-size:34px;font-weight:800;letter-spacing:.2em" id="ogRoom"></div>
     <p class="muted" id="ogPhase"></p>
+    <div id="ogNow" style="margin-top:10px;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:17px;font-weight:700;line-height:1.5"></div>
   </div>
   <div class="card" id="ogRoleCard">
     <div class="role-icon" id="ogRoleIcon">❓</div>
     <div class="role-name" id="ogRoleName">まだ役職はありません</div>
     <div class="team" id="ogRoleTeam"></div>
+    <p id="ogRoleDesc" class="muted" style="margin-top:6px"></p>
     <p id="ogRoleExtra" style="margin-top:8px"></p>
   </div>
   <div class="card hidden" id="ogConfigCard">
@@ -808,6 +810,7 @@ function stopTimer(){ if(S&&S.timerId){ clearInterval(S.timerId); S.timerId=null
 // ===== Online mode (no chat) =====
 const ROLE_ICONS={wolf:"🐺",madman:"🃏",seer:"🔮",knight:"🛡️",medium:"👻",villager:"🧑‍🌾",fox:"🦊",haitoku:"😈",fanatic:"👁️",nekomata:"🐱",teruteru:"🌤️",hunter:"🏹",twins:"👥",dictator:"👑",god:"🌟",lover:"💘"};
 const ROLE_NAMES={wolf:"人狼",seer:"占い師",knight:"騎士",medium:"霊媒師",madman:"狂人",fanatic:"狂信者",fox:"妖狐",haitoku:"背徳者",nekomata:"猫又",teruteru:"てるてる坊主",hunter:"ハンター",twins:"共有者",dictator:"独裁者",god:"神様",lover:"恋人",villager:"村人"};
+const ROLE_DESCS={wolf:"毎晩、仲間の人狼と1人を襲撃します。人狼同士は互いに分かります。",seer:"毎晩1人を占い、人狼かどうか分かります。初日はランダム白が自動で出ます。",knight:"毎晩1人を護衛し、襲撃から守ります。自分は守れず、同じ人は2晩連続で守れません。初日は守れません。",medium:"処刑された人が人狼だったかどうか、夜に分かります。",madman:"人狼陣営の人間。人狼が勝てば勝ち。占いでは「人狼ではない」と出ます。",fanatic:"人狼陣営。人狼が誰か分かります（人狼からは分かりません）。",fox:"襲撃では死にませんが、占われると死にます。最後まで生き残れば単独勝利。",haitoku:"妖狐が誰か分かります。妖狐が死ぬと道連れで死にます。妖狐が勝てば勝ち。",nekomata:"1回だけ、死んだ人を夜に生き返らせられます。",teruteru:"投票で処刑されると単独勝利。襲われて死ぬと負けです。",hunter:"襲撃・処刑・独裁で死んだとき、1人を道連れにできます。",twins:"共有者同士はお互いが誰か分かっています。",dictator:"1回だけ、議論の終わりに正体を明かして1人を追放できます（その日は投票なし）。",god:"全員の役職を知っています。最後まで生き残れば単独勝利。",lover:"恋人同士はお互いが分かります。2人とも最後まで生き残れば勝利。片方が死ぬともう片方も死にます。",villager:"能力はありません。議論と投票で人狼を見つけてください。"};
 const ONLINE_ROLE_KEYS=["wolf","seer","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 let O=null, oTimer=null;
 let helpReturn="scr-setup";
@@ -898,15 +901,16 @@ function renderOnline(v){
     if(v.allRoles) ex+=" 🌟 全員の役職："+v.allRoles.map(r=>r.name+"＝"+r.role+(r.alive?"":"（死亡）")).join("、");
     if(v.myRole==="fanatic"&&v.wolfMates&&v.wolfMates.length) ex+=" 🐺 人狼は："+v.wolfMates.join("、");
     $("ogRoleExtra").textContent=ex;
+    $("ogRoleDesc").textContent=ROLE_DESCS[v.myRole]||"";
   }
   // messages
   let msg="";
-  if(v.phase==="lobby") msg="<p>部屋コードを友達に教えてください。ホストが開始すると役職が配られます。役職構成は人数で自動決定されます。ハウスルール：初日の夜は占いだけ（ランダム白）です。</p>";
-  if(v.phase==="night") msg="<p>夜です。"+(v.action?"あなたの行動を選んでください。":(v.waitInfo||"他の人の行動を待っています…"))+"</p>";
+  if(v.phase==="lobby") msg="<p><b>やること：</b>① この部屋コードを友達に教える → ② 全員が入ったらホストが「ゲーム開始」を押す → ③ 役職が配られます。</p><p style='margin-top:6px'>現在の参加者：<b>"+v.players.length+"人</b>"+(v.players.length<4?"（開始には4人以上必要。あと"+(4-v.players.length)+"人）":"（開始できます）")+"</p><p class='muted' style='margin-top:6px'>ハウスルール：初日の夜は占いだけ（ランダム白）です。</p>";
+  if(v.phase==="night") msg="<p>夜です。"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":(v.waitInfo||"他の人の行動を待っています…"))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" の行動待ちです</p>":"");
   if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
   if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
   if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
-  if(v.phase==="voting") msg="<p>"+(v.action?"投票してください。":v.waiting)+"</p>";
+  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。":(v.waiting||"投票済みです。"))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
   if(v.phase==="voteResult") msg="<p>"+v.voteDetail+"</p><p style='font-size:17px;margin-top:6px'>"+v.voteMsg+"</p>";
   if(v.phase==="end") msg="<p style='font-size:19px'><b>"+(({village:"🎉 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",fox:"🦊 妖狐陣営の勝利！",teruteru:"🌤️ てるてる坊主の単独勝利！",god:"🌟 神様の単独勝利！",lover:"💘 恋人ペアの勝利！"})[v.winner]||"ゲーム終了")+"</b></p><p>"+v.endReason+"</p>"+(v.allRoles?"<table>"+v.allRoles.map(r=>"<tr><td>"+r.name+"</td><td>"+r.role+"</td><td>"+(r.alive?"生存":"死亡")+"</td></tr>").join("")+"</table>":"");
   if(!v.myAlive && v.phase!=="lobby" && v.phase!=="end") msg+="<p class='muted'>あなたは死亡しています。終わるまで見守ってください。</p>";
@@ -965,7 +969,20 @@ function renderOnline(v){
   } else cfgCard.classList.add("hidden");
   $("ogStart").classList.toggle("hidden", !(v.isHost&&v.phase==="lobby"));
   $("ogAdvance").classList.toggle("hidden", !v.canAdvance);
-  $("ogAdvance").textContent = v.phase==="voting" ? "ホスト：投票を締め切る（未投票の人は棄権）" : (v.phase==="night" ? "ホスト：夜を進める（未行動の人は行動なしで確定）" : (v.phase==="hunterShot" ? "ホスト：道連れをスキップする" : "ホスト：次へ進める"));
+  $("ogAdvance").textContent = v.phase==="voting" ? "ホスト：投票を締め切る（未投票の人は棄権）" : (v.phase==="night" ? "ホスト：夜を進める（未行動の人は行動なしで確定）" : (v.phase==="hunterShot" ? "ホスト：道連れをスキップする" : (v.phase==="morning" ? "ホスト：議論を始める" : (v.phase==="discussion" ? "ホスト：投票を始める" : (v.phase==="voteResult" ? "ホスト：次の夜へ進む" : "ホスト：次へ進める")))));
+  // 「今やること」ボックス
+  let now="";
+  if(v.phase==="lobby") now = v.isHost ? "👉 全員そろったら下の「ゲーム開始」を押してください" : "👉 ホストがゲームを始めるのを待っています";
+  else if(!v.myAlive && v.phase!=="end") now="💀 あなたは死亡しています。終わるまで見守ってください";
+  else if(v.action) now="👉 あなたの番です！下のボタンから選んでください";
+  else if(v.phase==="night") now="⏳ 夜です。"+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"の行動を待っています" : "他の人の行動を待っています");
+  else if(v.phase==="morning") now = v.isHost ? "👉 朝の結果を確認したら「議論を始める」を押してください" : "⏳ ホストが議論を始めるのを待っています";
+  else if(v.phase==="discussion") now="🗣️ 通話や対面で議論してください"+(v.isHost?"。話し終わったら「投票を始める」を押してください":"");
+  else if(v.phase==="voting") now="⏳ "+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"さんの投票を待っています" : "集計中です");
+  else if(v.phase==="voteResult") now = v.isHost ? "👉 結果を確認したら「次の夜へ進む」を押してください" : "⏳ ホストが次へ進めるのを待っています";
+  else if(v.phase==="hunterShot") now="🏹 ハンターが道連れを選んでいます";
+  else if(v.phase==="end") now="🏁 ゲーム終了です";
+  $("ogNow").textContent=now;
   $("ogPlayers").innerHTML=v.players.map(p=>"<span class='chip "+(p.alive?"":"dead")+"'>"+(p.alive?"🟢":"💀")+" "+p.name+(p.host?"（ホスト）":"")+(p.left?" 📴退出":(p.idle&&v.phase!=="lobby"?" 😴応答なし":""))+"</span>").join("");
   $("ogLog").textContent=(v.publicLog||[]).join("\n");
 }
