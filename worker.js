@@ -146,7 +146,7 @@ export class RoomDO {
     else msg="昨晩は誰も死にませんでした。";
     if(n.revive!==null && n.revive!==undefined){
       const rv=d.players[n.revive];
-      if(rv && !rv.alive){ rv.alive=true; msg+=" そして、"+rv.name+" さんが蘇生しました！"; d.publicLog.push(d.day+"日目朝：猫又が "+rv.name+" を蘇生"); }
+      if(rv && !rv.alive){ rv.alive=true; msg+=" そして、"+rv.name+" さんが蘇生しました！"; d.publicLog.push(d.day+"日目朝：猫又が "+rv.name+" を蘇生"); if(d.after && d.after.parts[rv.id]) delete d.after.parts[rv.id]; }
     }
     d.morningMsg=msg;
     deaths.forEach(p=>d.publicLog.push(d.day+"日目朝："+p.name+" が死亡"));
@@ -190,6 +190,46 @@ export class RoomDO {
     d.phase="voteResult";
     this.checkWin();
   }
+  ensureAfter(){
+    if(!this.data.after) this.data.after={parts:{}, round:1, lastResult:""};
+    return this.data.after;
+  }
+  afterPlaying(){ const a=this.ensureAfter(); return Object.keys(a.parts).filter(id=>a.parts[id].playing && a.parts[id].hp>0); }
+  afterResolveCheck(){
+    const d=this.data, a=this.ensureAfter();
+    const playing=this.afterPlaying();
+    if(playing.length<2) return;
+    if(!playing.every(id=>a.parts[id].move)) return;
+    // resolve one round (simultaneous)
+    const lines=[];
+    const dmg={};
+    for(const id of playing){
+      const mv=a.parts[id].move;
+      if(mv.type==="attack" && mv.target!==undefined && a.parts[mv.target] && a.parts[mv.target].playing){
+        if(a.parts[mv.target].move && a.parts[mv.target].move.type==="guard"){ lines.push(d.players[id].name+" の攻撃 → "+d.players[mv.target].name+" は防御した"); }
+        else { dmg[mv.target]=(dmg[mv.target]||0)+1; lines.push(d.players[id].name+" の攻撃 → "+d.players[mv.target].name+" に1ダメージ"); }
+      }
+      if(mv.type==="guard") lines.push(d.players[id].name+" は防御している");
+      if(mv.type==="heal") lines.push(d.players[id].name+" は回復しようとしている");
+    }
+    for(const id of Object.keys(dmg)){ a.parts[id].hp-=dmg[id]; }
+    for(const id of playing){
+      if(a.parts[id].move && a.parts[id].move.type==="heal" && a.parts[id].hp>0){ a.parts[id].hp=Math.min(3,a.parts[id].hp+1); }
+    }
+    for(const id of playing){
+      if(a.parts[id].hp<=0){ a.parts[id].hp=0; lines.push("💀 "+d.players[id].name+" は倒れた"); }
+    }
+    for(const id of Object.keys(a.parts)) a.parts[id].move=null;
+    a.round++;
+    const remain=this.afterPlaying();
+    if(remain.length<=1){
+      if(remain.length===1){ const wid=remain[0]; a.parts[wid].wins=(a.parts[wid].wins||0)+1; lines.push("🏆 "+d.players[wid].name+" の勝ち！新しい試合を始めます"); }
+      else lines.push("引き分け！新しい試合を始めます");
+      for(const id of Object.keys(a.parts)){ a.parts[id].hp=3; a.parts[id].playing=true; a.parts[id].move=null; }
+      a.round=1;
+    }
+    a.lastResult=lines.join("\n");
+  }
   async syncRegistry(){
     const d=this.data; if(!d) return;
     try{
@@ -222,6 +262,16 @@ export class RoomDO {
       if(d.mediumResult && d.mediumResult.forId===me.id && me.role==="medium") v.mediumResult=d.mediumResult;
     }
     if(d.phase==="end"){ v.allRoles=d.players.map(p=>({name:p.name, role:ROLE_DEFS[p.role].name, alive:p.alive})); }
+    if(me && !me.alive && d.phase!=="lobby" && d.phase!=="end"){
+      const a=this.ensureAfter();
+      const my=a.parts[me.id];
+      v.after={
+        joined: !!my, playing: my? !!my.playing:false, hp: my? my.hp:0, wins: my?(my.wins||0):0,
+        myMove: my? (my.move? my.move.type:null):null,
+        round: a.round, lastResult: a.lastResult||"",
+        players: Object.keys(a.parts).map(id=>{ const p=d.players[id]; const ap=a.parts[id]; return {id:p.id, name:p.name, hp:ap.hp, playing:ap.playing, submitted:!!ap.move, wins:ap.wins||0, isMe:p.id===me.id}; })
+      };
+    }
     // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
     v.waitingFor=[];
     if(d.phase==="night" && d.night){
@@ -288,7 +338,7 @@ export class RoomDO {
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
         night:null, votes:{}, publicLog:["部屋が作られました"], seerResults:{}, mediumResult:null, roleCfg:null,
-        lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0 };
+        lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, after:null };
       await this.save();
       await this.syncRegistry();
       return json({room:this.data.room, pid, token:this.data.players[0].token});
@@ -478,6 +528,39 @@ export class RoomDO {
       await this.save();
       return json(this.view(me));
     }
+    if(path==="/afterlife"){
+      const d=this.data;
+      if(me.alive || d.phase==="lobby" || d.phase==="end") return json({error:"霊界バトルは死亡中だけ参加できます"},400);
+      const a=this.ensureAfter();
+      const act=body.action;
+      if(act==="join"){
+        if(!a.parts[me.id]){
+          const playingNow=this.afterPlaying();
+          const midMatch = playingNow.length>=2;
+          a.parts[me.id]={hp: midMatch?0:3, playing: !midMatch, move:null, wins:0};
+          if(midMatch) a.lastResult=me.name+" が霊界に来ました（次の試合から参加）";
+        }
+      } else if(act==="leave"){
+        delete a.parts[me.id];
+        this.afterResolveCheck();
+      } else if(act==="move"){
+        const my=a.parts[me.id];
+        if(!my || !my.playing || my.hp<=0) return json({error:"今は行動できません"},400);
+        if(my.move) return json({error:"選択済みです"},400);
+        const mv=String(body.move||"");
+        if(mv==="attack"){
+          const tp=d.players[Number(body.target)];
+          const tpart=tp && a.parts[tp.id];
+          if(!tp || tp.id===me.id || !tpart || !tpart.playing || tpart.hp<=0) return json({error:"攻撃相手が不正です"},400);
+          my.move={type:"attack", target:tp.id};
+        } else if(mv==="guard" || mv==="heal"){
+          my.move={type:mv};
+        } else return json({error:"行動が不正です"},400);
+        this.afterResolveCheck();
+      } else return json({error:"不明な操作です"},400);
+      await this.save();
+      return json(this.view(me));
+    }
     if(path==="/advance"){
       const d=this.data;
       if(me.id!==d.hostId) return json({error:"ホストだけが進められます"},403);
@@ -506,6 +589,7 @@ export class RoomDO {
       }
       if(!me.left){
         me.left=true; me.leftAt=Date.now();
+        if(this.data.after && this.data.after.parts[me.id]){ delete this.data.after.parts[me.id]; this.afterResolveCheck(); }
         d.publicLog.push(me.name+" さんが退出しました");
         if(me.id===d.hostId){
           const cand=d.players.filter(p=>p.id!==me.id && !p.left).sort((a,b)=>((b.alive?1:0)-(a.alive?1:0)) || ((b.lastSeen||0)-(a.lastSeen||0)))[0];
