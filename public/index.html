@@ -195,6 +195,21 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <h3>経過</h3>
     <div class="log" id="ogLog"></div>
   </div>
+  <div class="card hidden" id="ogDeadGame">
+    <h3>🎮 暇つぶしゲーム（死亡中）</h3>
+    <p class="muted">スネークゲーム。🍎を食べて伸ばそう。壁と自分の体に当たったら終わり。ボタンかスワイプで操作できます。</p>
+    <div class="center"><canvas id="dgCanvas" width="240" height="240" style="background:#0d1220;border:1px solid var(--line);border-radius:8px;touch-action:none;max-width:100%"></canvas></div>
+    <p style="margin-top:8px">スコア：<b id="dgScore">0</b>　ベスト：<b id="dgBest">0</b></p>
+    <button id="dgStart">▶ スタート／リスタート</button>
+    <div class="center" style="margin-top:10px">
+      <div><button class="small" data-dgdir="up" style="min-width:56px">↑</button></div>
+      <div>
+        <button class="small" data-dgdir="left" style="min-width:56px">←</button>
+        <button class="small" data-dgdir="down" style="min-width:56px">↓</button>
+        <button class="small" data-dgdir="right" style="min-width:56px">→</button>
+      </div>
+    </div>
+  </div>
   <button class="sub" id="ogRefresh">🔄 画面を更新する</button>
   <button class="sub" id="btnHelp3">📖 役職とルールの説明を見る</button>
   <button class="sub" id="ogLeave">部屋を出る（トップに戻る）</button>
@@ -885,6 +900,70 @@ async function refreshOnline(){
   }
 }
 $("ogRefresh").onclick=()=>{ oFailCount=0; if(O){ if(!oTimer) startOnlinePolling(); else refreshOnline(); } };
+// ===== 死者用暇つぶし：スネーク =====
+let dgTimer=null, dgSnake=null, dgDir=null, dgNextDir=null, dgFood=null, dgScoreVal=0, dgBestVal=0;
+try{ dgBestVal=parseInt(localStorage.getItem("jinrou-dg-best")||"0",10)||0; }catch(e){}
+function dgStop(){ if(dgTimer){ clearInterval(dgTimer); dgTimer=null; } }
+function dgPlaceFood(){
+  const occ=new Set(dgSnake.map(s=>s[0]+","+s[1]));
+  let x,y,tries=0;
+  do{ x=Math.floor(Math.random()*12); y=Math.floor(Math.random()*12); tries++; }while(occ.has(x+","+y)&&tries<200);
+  dgFood=[x,y];
+}
+function dgDraw(){
+  const cv=$("dgCanvas"); if(!cv) return;
+  const ctx=cv.getContext("2d"); const cell=20;
+  ctx.fillStyle="#0d1220"; ctx.fillRect(0,0,240,240);
+  ctx.strokeStyle="rgba(255,255,255,0.05)";
+  for(let i=1;i<12;i++){ ctx.beginPath(); ctx.moveTo(i*cell,0); ctx.lineTo(i*cell,240); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0,i*cell); ctx.lineTo(240,i*cell); ctx.stroke(); }
+  if(dgFood){ ctx.font="16px serif"; ctx.fillText("🍎", dgFood[0]*cell+2, dgFood[1]*cell+17); }
+  if(dgSnake){ dgSnake.forEach((s,i)=>{ ctx.fillStyle=i===0?"#7ee787":"#3fb950"; ctx.fillRect(s[0]*cell+2,s[1]*cell+2,cell-4,cell-4); }); }
+  $("dgScore").textContent=dgScoreVal; $("dgBest").textContent=dgBestVal;
+}
+function dgGameOver(){
+  dgStop();
+  if(dgScoreVal>dgBestVal){ dgBestVal=dgScoreVal; try{ localStorage.setItem("jinrou-dg-best",String(dgBestVal)); }catch(e){} }
+  dgDraw();
+  const cv=$("dgCanvas"); const ctx=cv.getContext("2d");
+  ctx.fillStyle="rgba(0,0,0,0.6)"; ctx.fillRect(0,0,240,240);
+  ctx.fillStyle="#fff"; ctx.font="bold 20px sans-serif"; ctx.textAlign="center";
+  ctx.fillText("ゲームオーバー",120,110);
+  ctx.font="14px sans-serif"; ctx.fillText("スコア "+dgScoreVal,120,136);
+  ctx.textAlign="left";
+}
+function dgStep(){
+  dgDir=dgNextDir;
+  const head=[dgSnake[0][0]+dgDir[0], dgSnake[0][1]+dgDir[1]];
+  if(head[0]<0||head[0]>=12||head[1]<0||head[1]>=12||dgSnake.some(s=>s[0]===head[0]&&s[1]===head[1])){ dgGameOver(); return; }
+  dgSnake.unshift(head);
+  if(dgFood&&head[0]===dgFood[0]&&head[1]===dgFood[1]){ dgScoreVal++; dgPlaceFood(); }
+  else dgSnake.pop();
+  dgDraw();
+}
+function dgStartGame(){
+  dgSnake=[[6,6],[5,6],[4,6]]; dgDir=[1,0]; dgNextDir=[1,0]; dgScoreVal=0;
+  dgPlaceFood(); dgDraw();
+  dgStop(); dgTimer=setInterval(dgStep,140);
+}
+function dgSetDir(name){
+  const map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+  const nd=map[name]; if(!nd||!dgDir) return;
+  if(dgDir[0]===-nd[0]&&dgDir[1]===-nd[1]) return; // 逆向きは禁止
+  dgNextDir=nd;
+}
+$("dgStart").onclick=dgStartGame;
+document.querySelectorAll("[data-dgdir]").forEach(b=>{ b.addEventListener("click",()=>dgSetDir(b.getAttribute("data-dgdir"))); });
+(function(){
+  const cv=$("dgCanvas"); if(!cv) return;
+  let sx=0, sy=0;
+  cv.addEventListener("touchstart",e=>{ const t=e.changedTouches[0]; sx=t.clientX; sy=t.clientY; },{passive:true});
+  cv.addEventListener("touchend",e=>{
+    const t=e.changedTouches[0]; const dx=t.clientX-sx, dy=t.clientY-sy;
+    if(Math.abs(dx)<20&&Math.abs(dy)<20) return;
+    dgSetDir(Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"));
+  },{passive:true});
+  dgDraw();
+})();
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
 function renderOnline(v){
   $("ogRoom").textContent=v.room;
@@ -973,7 +1052,7 @@ function renderOnline(v){
   // 「今やること」ボックス
   let now="";
   if(v.phase==="lobby") now = v.isHost ? "👉 全員そろったら下の「ゲーム開始」を押してください" : "👉 ホストがゲームを始めるのを待っています";
-  else if(!v.myAlive && v.phase!=="end") now="💀 あなたは死亡しています。終わるまで見守ってください";
+  else if(!v.myAlive && v.phase!=="end") now="💀 あなたは死亡しています。下の暇つぶしゲームで遊んで待てます";
   else if(v.action) now="👉 あなたの番です！下のボタンから選んでください";
   else if(v.phase==="night") now="⏳ 夜です。"+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"の行動を待っています" : "他の人の行動を待っています");
   else if(v.phase==="morning") now = v.isHost ? "👉 朝の結果を確認したら「議論を始める」を押してください" : "⏳ ホストが議論を始めるのを待っています";
@@ -985,6 +1064,9 @@ function renderOnline(v){
   $("ogNow").textContent=now;
   $("ogPlayers").innerHTML=v.players.map(p=>"<span class='chip "+(p.alive?"":"dead")+"'>"+(p.alive?"🟢":"💀")+" "+p.name+(p.host?"（ホスト）":"")+(p.left?" 📴退出":(p.idle&&v.phase!=="lobby"?" 😴応答なし":""))+"</span>").join("");
   $("ogLog").textContent=(v.publicLog||[]).join("\n");
+  const showDg = v.myAlive===false && v.phase!=="lobby" && v.phase!=="end";
+  $("ogDeadGame").classList.toggle("hidden", !showDg);
+  if(!showDg) dgStop();
 }
 $("ogStart").onclick=async()=>{ try{ const v=await post("/api/start",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ alert(e.message); } };
 $("ogAdvance").onclick=async()=>{ try{ const v=await post("/api/advance",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ alert(e.message); } };
