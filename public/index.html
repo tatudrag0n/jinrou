@@ -196,9 +196,20 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <div class="log" id="ogLog"></div>
   </div>
   <div class="card hidden" id="ogDeadGame">
-    <h3>👻 霊界バトル（死亡中）</h3>
-    <p class="muted">死んだ人同士の対戦です。HPは3、全員が同時に手を選びます。⚔️攻撃＝相手1人に1ダメージ／🛡️防御＝攻撃を全部防ぐ／💚回復＝HP+1（最大3）。最後まで残った人が勝ちです。生きてる人には見えません。</p>
-    <div id="ogAfterBody"></div>
+    <h3>👻 霊界アリーナ（死亡中・リアルタイム対戦）</h3>
+    <p class="muted">死者同士のリアルタイム対戦です。幽霊は自動で進み続けるので、ボタン／スワイプ／矢印キーで向きを変えて ⭐ を集めてください。スコアが高い幽霊は、ぶつかると低い幽霊を食べられます（相手は-2点＆リスポーン）。90秒で一番スコアが高い人の勝ちです。生きてる人には見えません。</p>
+    <div class="center"><canvas id="arCanvas" width="320" height="240" style="background:#0d1220;border:1px solid var(--line);border-radius:8px;touch-action:none;max-width:100%"></canvas></div>
+    <p id="arInfo" style="margin-top:8px;font-weight:700"></p>
+    <div id="arBoard"></div>
+    <div class="center" style="margin-top:10px">
+      <div><button class="small" data-ardir="up" style="min-width:56px">↑</button></div>
+      <div>
+        <button class="small" data-ardir="left" style="min-width:56px">←</button>
+        <button class="small" data-ardir="down" style="min-width:56px">↓</button>
+        <button class="small" data-ardir="right" style="min-width:56px">→</button>
+      </div>
+    </div>
+    <p id="arStatus" class="muted" style="margin-top:6px"></p>
   </div>
   <button class="sub" id="ogRefresh">🔄 画面を更新する</button>
   <button class="sub" id="btnHelp3">📖 役職とルールの説明を見る</button>
@@ -869,8 +880,8 @@ $("btnSearchRooms").onclick=loadRooms;
 let searchDeb=null;
 $("onSearchQ").addEventListener("input",()=>{ clearTimeout(searchDeb); searchDeb=setTimeout(loadRooms,400); });
 function startOnlinePolling(){ show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
-$("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
-window.addEventListener("pagehide",()=>{ if(O&&navigator.sendBeacon){ try{ navigator.sendBeacon("/api/leave", new Blob([JSON.stringify({room:O.room,pid:O.pid,token:O.token})],{type:"application/json"})); }catch(e){} } });
+$("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); arClose(); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
+window.addEventListener("pagehide",()=>{ arClose(); if(O&&navigator.sendBeacon){ try{ navigator.sendBeacon("/api/leave", new Blob([JSON.stringify({room:O.room,pid:O.pid,token:O.token})],{type:"application/json"})); }catch(e){} } });
 let oFailCount=0;
 async function refreshOnline(){
   if(!O) return;
@@ -890,62 +901,65 @@ async function refreshOnline(){
   }
 }
 $("ogRefresh").onclick=()=>{ oFailCount=0; if(O){ if(!oTimer) startOnlinePolling(); else refreshOnline(); } };
-// ===== 霊界バトル（死者同士） =====
-async function afterPost(body){
-  try{ const nv=await post("/api/afterlife", Object.assign({room:O.room,pid:O.pid,token:O.token}, body)); renderOnline(nv); }
-  catch(e){ alert(e.message); refreshOnline(); }
+// ===== 霊界アリーナ（リアルタイム対戦） =====
+let arWs=null, arState=null;
+function arConnect(){
+  if(!O) return;
+  if(arWs && (arWs.readyState===0 || arWs.readyState===1)) return;
+  const url=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws?room="+encodeURIComponent(O.room)+"&pid="+O.pid+"&token="+O.token;
+  try{ arWs=new WebSocket(url); }catch(e){ $("arStatus").textContent="接続できませんでした"; return; }
+  arWs.onopen=()=>{ $("arStatus").textContent="接続しました。対戦中！"; };
+  arWs.onmessage=(ev)=>{ try{ arState=JSON.parse(ev.data); arDraw(); }catch(e){} };
+  arWs.onclose=()=>{ arWs=null; const s=$("arStatus"); if(s) s.textContent="切断されました。再接続します…"; };
+  arWs.onerror=()=>{ const s=$("arStatus"); if(s) s.textContent="接続エラー。再試行します…"; };
 }
-function renderAfter(v){
-  const box=$("ogAfterBody"); if(!box) return;
-  const a=v.after;
-  box.innerHTML="";
-  if(!a){ box.innerHTML="<p class='muted'>読み込み中…</p>"; return; }
-  const mkBtn=(label, fn, sub)=>{
-    const b=document.createElement("button"); if(sub) b.className="sub"; b.textContent=label;
-    b.onclick=()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true); fn(); };
-    box.appendChild(b); return b;
-  };
-  if(!a.joined){
-    const pp=document.createElement("p"); pp.textContent="まだ参加していません。参加すると、他の死者と戦えます。"; box.appendChild(pp);
-    mkBtn("👻 霊界バトルに参加する", ()=>afterPost({action:"join"}));
-    if(a.players.length){ const l=document.createElement("p"); l.className="muted"; l.textContent="現在の参加者："+a.players.map(p=>p.name).join("、"); box.appendChild(l); }
-    return;
-  }
-  const st=document.createElement("p");
-  st.innerHTML="あなたのHP：<b>"+"❤️".repeat(a.hp)+"🖤".repeat(Math.max(0,3-a.hp))+"</b>　勝利数：<b>"+a.wins+"</b>　ラウンド："+a.round;
-  box.appendChild(st);
-  const list=document.createElement("div");
-  list.innerHTML=a.players.map(p=>"<span class='chip'>"+(p.playing?(p.hp>0?"❤️×"+p.hp:"💀 敗北"):"👀 次の試合から")+" "+p.name+(p.isMe?"（あなた）":"")+(p.playing&&p.hp>0?(p.submitted?" ✅選択済み":" ⌛選択中"):"")+" 🏆"+p.wins+"</span>").join("");
-  box.appendChild(list);
-  if(a.lastResult){
-    const lr=document.createElement("div"); lr.className="log"; lr.style.marginTop="8px"; lr.textContent=a.lastResult; box.appendChild(lr);
-  }
-  if(a.playing && a.hp>0){
-    if(a.myMove){
-      const w=document.createElement("p"); w.style.marginTop="8px";
-      w.textContent="✅ あなたは「"+({attack:"攻撃",guard:"防御",heal:"回復"})[a.myMove]+"」を選びました。全員の選択がそろうと結果が出ます。";
-      box.appendChild(w);
-    } else {
-      const hd=document.createElement("h4"); hd.textContent="このラウンドの手を選んでください"; hd.style.marginTop="10px"; box.appendChild(hd);
-      a.players.filter(p=>p.playing&&p.hp>0&&!p.isMe).forEach(p=>{
-        mkBtn("⚔️ "+p.name+" を攻撃", ()=>afterPost({action:"move",move:"attack",target:p.id}), true);
-      });
-      mkBtn("🛡️ 防御（攻撃を防ぐ）", ()=>afterPost({action:"move",move:"guard"}), true);
-      mkBtn("💚 回復（HP+1）", ()=>afterPost({action:"move",move:"heal"}), true);
-    }
-  } else if(a.joined && !a.playing){
-    const w=document.createElement("p"); w.style.marginTop="8px"; w.textContent="👀 いま行われている試合の次の試合から参加できます。"; box.appendChild(w);
-  } else if(a.playing && a.hp<=0){
-    const w=document.createElement("p"); w.style.marginTop="8px"; w.textContent="💀 あなたは倒れました。この試合の決着を待っています。"; box.appendChild(w);
-  }
-  if(a.players.filter(p=>p.playing&&p.hp>0).length<2 && a.playing){
-    const w=document.createElement("p"); w.className="muted"; w.style.marginTop="8px"; w.textContent="対戦相手（死者）が来るのを待っています…"; box.appendChild(w);
-  }
-  const lv=document.createElement("div"); lv.style.marginTop="8px";
-  const lb=document.createElement("button"); lb.className="sub"; lb.textContent="霊界バトルから抜ける";
-  lb.onclick=()=>afterPost({action:"leave"});
-  lv.appendChild(lb); box.appendChild(lv);
+function arClose(){ if(arWs){ try{ arWs.close(); }catch(e){} arWs=null; } arState=null; }
+function arSetDir(name){
+  const map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+  if(arWs && arWs.readyState===1 && map[name]) arWs.send(JSON.stringify({type:"dir",dir:map[name]}));
 }
+function arDraw(){
+  const cv=$("arCanvas"); if(!cv||!arState) return;
+  const ctx=cv.getContext("2d"); const cell=20;
+  ctx.fillStyle="#0d1220"; ctx.fillRect(0,0,320,240);
+  ctx.strokeStyle="rgba(255,255,255,0.05)";
+  for(let i=1;i<16;i++){ ctx.beginPath(); ctx.moveTo(i*cell,0); ctx.lineTo(i*cell,240); ctx.stroke(); }
+  for(let i=1;i<12;i++){ ctx.beginPath(); ctx.moveTo(0,i*cell); ctx.lineTo(320,i*cell); ctx.stroke(); }
+  ctx.font="15px serif";
+  (arState.orbs||[]).forEach(o=>{ ctx.fillText("⭐", o[0]*cell+2, o[1]*cell+17); });
+  (arState.players||[]).forEach(pl=>{
+    if(pl.respawn) return;
+    ctx.beginPath(); ctx.fillStyle=pl.color; ctx.arc(pl.x*cell+10, pl.y*cell+10, 8, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle="#fff"; ctx.font="bold 10px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(pl.name.slice(0,1), pl.x*cell+10, pl.y*cell+14); ctx.textAlign="left"; ctx.font="15px serif";
+  });
+  if(arState.phase==="ended"){
+    ctx.fillStyle="rgba(0,0,0,0.65)"; ctx.fillRect(0,0,320,240);
+    ctx.fillStyle="#fff"; ctx.font="bold 18px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(arState.winnerMsg||"終了", 160, 115);
+    ctx.font="13px sans-serif"; ctx.fillText("まもなく次の試合が始まります", 160, 140); ctx.textAlign="left";
+  }
+  $("arInfo").textContent = arState.phase==="ended" ? (arState.winnerMsg||"") : ("⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人");
+  $("arBoard").innerHTML =
+    (arState.players||[]).slice().sort((a,b)=>b.score-a.score).map(pl=>"<span class='chip' style='border-color:"+pl.color+"'>👻 "+pl.name+"："+pl.score+"点</span>").join("")
+    + ((arState.wins&&arState.wins.length)? "<div style='margin-top:6px'>"+arState.wins.map(w=>"🏆 "+w.name+"："+w.wins+"勝").join("　")+"</div>" : "");
+}
+document.querySelectorAll("[data-ardir]").forEach(b=>{ b.addEventListener("click",()=>arSetDir(b.getAttribute("data-ardir"))); });
+document.addEventListener("keydown",e=>{
+  if($("ogDeadGame").classList.contains("hidden")) return;
+  const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
+  if(map[e.key]){ arSetDir(map[e.key]); e.preventDefault(); }
+});
+(function(){
+  const cv=$("arCanvas"); if(!cv) return;
+  let sx=0, sy=0;
+  cv.addEventListener("touchstart",e=>{ const t=e.changedTouches[0]; sx=t.clientX; sy=t.clientY; },{passive:true});
+  cv.addEventListener("touchend",e=>{
+    const t=e.changedTouches[0]; const dx=t.clientX-sx, dy=t.clientY-sy;
+    if(Math.abs(dx)<16&&Math.abs(dy)<16) return;
+    arSetDir(Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"));
+  },{passive:true});
+})();
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
 function renderOnline(v){
   $("ogRoom").textContent=v.room;
@@ -1048,7 +1062,7 @@ function renderOnline(v){
   $("ogLog").textContent=(v.publicLog||[]).join("\n");
   const showDg = v.myAlive===false && v.phase!=="lobby" && v.phase!=="end";
   $("ogDeadGame").classList.toggle("hidden", !showDg);
-  if(showDg) renderAfter(v);
+  if(showDg) arConnect(); else arClose();
 }
 $("ogStart").onclick=async()=>{ try{ const v=await post("/api/start",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ alert(e.message); } };
 $("ogAdvance").onclick=async()=>{ try{ const v=await post("/api/advance",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ alert(e.message); } };
