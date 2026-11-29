@@ -146,7 +146,7 @@ export class RoomDO {
     else msg="昨晩は誰も死にませんでした。";
     if(n.revive!==null && n.revive!==undefined){
       const rv=d.players[n.revive];
-      if(rv && !rv.alive){ rv.alive=true; msg+=" そして、"+rv.name+" さんが蘇生しました！"; d.publicLog.push(d.day+"日目朝：猫又が "+rv.name+" を蘇生"); if(d.after && d.after.parts[rv.id]) delete d.after.parts[rv.id]; }
+      if(rv && !rv.alive){ rv.alive=true; msg+=" そして、"+rv.name+" さんが蘇生しました！"; d.publicLog.push(d.day+"日目朝：猫又が "+rv.name+" を蘇生"); }
     }
     d.morningMsg=msg;
     deaths.forEach(p=>d.publicLog.push(d.day+"日目朝："+p.name+" が死亡"));
@@ -190,45 +190,100 @@ export class RoomDO {
     d.phase="voteResult";
     this.checkWin();
   }
-  ensureAfter(){
-    if(!this.data.after) this.data.after={parts:{}, round:1, lastResult:""};
-    return this.data.after;
+  arenaInit(){
+    if(this.arena) return this.arena;
+    const wins=(this.data && this.data.afterWins) || {};
+    this.arena={ players:{}, orbs:[], ticksLeft:600, phase:"playing", endTicks:0, winnerMsg:"", wins:Object.assign({}, wins), tick:0 };
+    for(let i=0;i<5;i++) this.arenaSpawnOrb();
+    return this.arena;
   }
-  afterPlaying(){ const a=this.ensureAfter(); return Object.keys(a.parts).filter(id=>a.parts[id].playing && a.parts[id].hp>0); }
-  afterResolveCheck(){
-    const d=this.data, a=this.ensureAfter();
-    const playing=this.afterPlaying();
-    if(playing.length<2) return;
-    if(!playing.every(id=>a.parts[id].move)) return;
-    // resolve one round (simultaneous)
-    const lines=[];
-    const dmg={};
-    for(const id of playing){
-      const mv=a.parts[id].move;
-      if(mv.type==="attack" && mv.target!==undefined && a.parts[mv.target] && a.parts[mv.target].playing){
-        if(a.parts[mv.target].move && a.parts[mv.target].move.type==="guard"){ lines.push(d.players[id].name+" の攻撃 → "+d.players[mv.target].name+" は防御した"); }
-        else { dmg[mv.target]=(dmg[mv.target]||0)+1; lines.push(d.players[id].name+" の攻撃 → "+d.players[mv.target].name+" に1ダメージ"); }
+  arenaSpawnOrb(){
+    const a=this.arena; if(!a) return;
+    let x,y,tries=0;
+    do{ x=Math.floor(Math.random()*16); y=Math.floor(Math.random()*12); tries++; }
+    while(tries<50 && (a.orbs.some(o=>o[0]===x&&o[1]===y) || Object.values(a.players).some(p=>p.x===x&&p.y===y)));
+    a.orbs.push([x,y]);
+  }
+  arenaSpawnPoint(idx){
+    const pts=[[0,0],[15,0],[0,11],[15,11],[7,0],[7,11],[0,5],[15,5]];
+    return pts[idx%pts.length];
+  }
+  arenaAddPlayer(p){
+    const a=this.arenaInit();
+    if(a.players[p.id]) { a.players[p.id].name=p.name; return; }
+    const idx=Object.keys(a.players).length;
+    const sp=this.arenaSpawnPoint(idx);
+    const colors=["#ff6b6b","#4dabf7","#ffd43b","#69db7c","#f783ac","#ffa94d","#63e6be","#e599f7"];
+    a.players[p.id]={x:sp[0], y:sp[1], dir:[1,0], score:0, name:p.name, color:colors[idx%colors.length], respawn:0};
+  }
+  arenaBroadcast(){
+    const a=this.arena; if(!a) return;
+    const msg=JSON.stringify({type:"arena",
+      players:Object.values(a.players).map(p=>({name:p.name,x:p.x,y:p.y,score:p.score,color:p.color,respawn:p.respawn>0})),
+      orbs:a.orbs, timeLeft:Math.ceil(a.ticksLeft/ (1000/150) ), phase:a.phase, winnerMsg:a.winnerMsg,
+      wins:Object.entries(a.wins).map(([id,n])=>({name:(this.data.players.find(p=>p.id===Number(id))||{}).name||"?", wins:n})).sort((x,y)=>y.wins-x.wins)
+    });
+    for(const ws of this.state.getWebSockets()){ try{ ws.send(msg); }catch(e){} }
+  }
+  async alarm(){
+    const a=this.arena;
+    const sockets=this.state.getWebSockets();
+    if(!a || sockets.length===0){ this.arena=null; return; }
+    a.tick++;
+    if(a.phase==="playing"){
+      a.ticksLeft--;
+      for(const p of Object.values(a.players)){
+        if(p.respawn>0){ p.respawn--; continue; }
+        p.x=(p.x+p.dir[0]+16)%16; p.y=(p.y+p.dir[1]+12)%12;
+        const oi=a.orbs.findIndex(o=>o[0]===p.x&&o[1]===p.y);
+        if(oi>=0){ a.orbs.splice(oi,1); p.score++; this.arenaSpawnOrb(); }
       }
-      if(mv.type==="guard") lines.push(d.players[id].name+" は防御している");
-      if(mv.type==="heal") lines.push(d.players[id].name+" は回復しようとしている");
+      // collisions: higher score eats lower on the same cell
+      const ps=Object.values(a.players).filter(p=>p.respawn<=0);
+      for(let i=0;i<ps.length;i++) for(let j=i+1;j<ps.length;j++){
+        const A=ps[i], Bp=ps[j];
+        if(A.x===Bp.x && A.y===Bp.y && A.score!==Bp.score){
+          const loser = A.score<Bp.score? A:Bp;
+          loser.score=Math.max(0, loser.score-2); loser.respawn=7;
+          const idx=Object.keys(a.players).findIndex(k=>a.players[k]===loser);
+          const sp=this.arenaSpawnPoint(idx); loser.x=sp[0]; loser.y=sp[1];
+        }
+      }
+      if(a.ticksLeft<=0){
+        const ranked=Object.entries(a.players).sort((x,y)=>y[1].score-x[1].score);
+        a.phase="ended"; a.endTicks=33;
+        if(ranked.length && ranked[0][1].score>0){
+          const wid=Number(ranked[0][0]);
+          a.wins[wid]=(a.wins[wid]||0)+1;
+          a.winnerMsg="🏆 "+ranked[0][1].name+" の勝ち！（"+ranked[0][1].score+"点）";
+          this.data.afterWins=a.wins; await this.save();
+        } else a.winnerMsg="勝者なし（全員0点）";
+      }
+    } else {
+      a.endTicks--;
+      if(a.endTicks<=0){
+        const idx={}; let i=0;
+        for(const id of Object.keys(a.players)){ const sp=this.arenaSpawnPoint(i++); const p=a.players[id]; p.x=sp[0]; p.y=sp[1]; p.score=0; p.respawn=0; p.dir=[1,0]; }
+        a.ticksLeft=600; a.phase="playing"; a.winnerMsg="";
+      }
     }
-    for(const id of Object.keys(dmg)){ a.parts[id].hp-=dmg[id]; }
-    for(const id of playing){
-      if(a.parts[id].move && a.parts[id].move.type==="heal" && a.parts[id].hp>0){ a.parts[id].hp=Math.min(3,a.parts[id].hp+1); }
-    }
-    for(const id of playing){
-      if(a.parts[id].hp<=0){ a.parts[id].hp=0; lines.push("💀 "+d.players[id].name+" は倒れた"); }
-    }
-    for(const id of Object.keys(a.parts)) a.parts[id].move=null;
-    a.round++;
-    const remain=this.afterPlaying();
-    if(remain.length<=1){
-      if(remain.length===1){ const wid=remain[0]; a.parts[wid].wins=(a.parts[wid].wins||0)+1; lines.push("🏆 "+d.players[wid].name+" の勝ち！新しい試合を始めます"); }
-      else lines.push("引き分け！新しい試合を始めます");
-      for(const id of Object.keys(a.parts)){ a.parts[id].hp=3; a.parts[id].playing=true; a.parts[id].move=null; }
-      a.round=1;
-    }
-    a.lastResult=lines.join("\n");
+    this.arenaBroadcast();
+    await this.state.storage.setAlarm(Date.now()+150);
+  }
+  async webSocketMessage(ws, message){
+    try{
+      const m=JSON.parse(String(message));
+      const pid=Number(this.state.getTags(ws)[0]);
+      const a=this.arena; if(!a || !a.players[pid]) return;
+      if(m.type==="dir" && Array.isArray(m.dir)){
+        const p=a.players[pid];
+        if(!(p.dir[0]===-m.dir[0] && p.dir[1]===-m.dir[1])) p.dir=[m.dir[0], m.dir[1]];
+      }
+    }catch(e){}
+  }
+  async webSocketClose(ws){
+    const pid=Number(this.state.getTags(ws)[0]);
+    if(this.arena && this.arena.players[pid]) delete this.arena.players[pid];
   }
   async syncRegistry(){
     const d=this.data; if(!d) return;
@@ -262,16 +317,6 @@ export class RoomDO {
       if(d.mediumResult && d.mediumResult.forId===me.id && me.role==="medium") v.mediumResult=d.mediumResult;
     }
     if(d.phase==="end"){ v.allRoles=d.players.map(p=>({name:p.name, role:ROLE_DEFS[p.role].name, alive:p.alive})); }
-    if(me && !me.alive && d.phase!=="lobby" && d.phase!=="end"){
-      const a=this.ensureAfter();
-      const my=a.parts[me.id];
-      v.after={
-        joined: !!my, playing: my? !!my.playing:false, hp: my? my.hp:0, wins: my?(my.wins||0):0,
-        myMove: my? (my.move? my.move.type:null):null,
-        round: a.round, lastResult: a.lastResult||"",
-        players: Object.keys(a.parts).map(id=>{ const p=d.players[id]; const ap=a.parts[id]; return {id:p.id, name:p.name, hp:ap.hp, playing:ap.playing, submitted:!!ap.move, wins:ap.wins||0, isMe:p.id===me.id}; })
-      };
-    }
     // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
     v.waitingFor=[];
     if(d.phase==="night" && d.night){
@@ -331,6 +376,19 @@ export class RoomDO {
     const url=new URL(request.url);
     const path=url.pathname.replace(/^\/api/,"");
     const body = request.method==="POST" ? await request.json().catch(()=>({})) : {};
+    if(url.pathname==="/ws"){
+      await this.load();
+      if(!this.data) return json({error:"部屋が見つかりません"},404);
+      const me=this.auth({pid:Number(url.searchParams.get("pid")), token:url.searchParams.get("token")});
+      if(!me) return new Response("auth error",{status:401});
+      if(me.alive || this.data.phase==="lobby" || this.data.phase==="end") return new Response("only dead players",{status:403});
+      const pair=new WebSocketPair();
+      this.state.acceptWebSocket(pair[1], [String(me.id)]);
+      this.arenaAddPlayer(me);
+      const cur=await this.state.storage.getAlarm();
+      if(cur===null) await this.state.storage.setAlarm(Date.now()+150);
+      return new Response(null,{status:101, webSocket:pair[0]});
+    }
     if(path==="/create"){
       const name=String(body.name||"").trim().slice(0,12);
       if(!name) return json({error:"名前を入れてください"},400);
@@ -338,7 +396,7 @@ export class RoomDO {
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
         night:null, votes:{}, publicLog:["部屋が作られました"], seerResults:{}, mediumResult:null, roleCfg:null,
-        lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, after:null };
+        lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{} };
       await this.save();
       await this.syncRegistry();
       return json({room:this.data.room, pid, token:this.data.players[0].token});
@@ -528,39 +586,6 @@ export class RoomDO {
       await this.save();
       return json(this.view(me));
     }
-    if(path==="/afterlife"){
-      const d=this.data;
-      if(me.alive || d.phase==="lobby" || d.phase==="end") return json({error:"霊界バトルは死亡中だけ参加できます"},400);
-      const a=this.ensureAfter();
-      const act=body.action;
-      if(act==="join"){
-        if(!a.parts[me.id]){
-          const playingNow=this.afterPlaying();
-          const midMatch = a.round>1 || playingNow.some(id=>a.parts[id].move || a.parts[id].hp<3);
-          a.parts[me.id]={hp: midMatch?0:3, playing: !midMatch, move:null, wins:0};
-          if(midMatch) a.lastResult=me.name+" が霊界に来ました（次の試合から参加）";
-        }
-      } else if(act==="leave"){
-        delete a.parts[me.id];
-        this.afterResolveCheck();
-      } else if(act==="move"){
-        const my=a.parts[me.id];
-        if(!my || !my.playing || my.hp<=0) return json({error:"今は行動できません"},400);
-        if(my.move) return json({error:"選択済みです"},400);
-        const mv=String(body.move||"");
-        if(mv==="attack"){
-          const tp=d.players[Number(body.target)];
-          const tpart=tp && a.parts[tp.id];
-          if(!tp || tp.id===me.id || !tpart || !tpart.playing || tpart.hp<=0) return json({error:"攻撃相手が不正です"},400);
-          my.move={type:"attack", target:tp.id};
-        } else if(mv==="guard" || mv==="heal"){
-          my.move={type:mv};
-        } else return json({error:"行動が不正です"},400);
-        this.afterResolveCheck();
-      } else return json({error:"不明な操作です"},400);
-      await this.save();
-      return json(this.view(me));
-    }
     if(path==="/advance"){
       const d=this.data;
       if(me.id!==d.hostId) return json({error:"ホストだけが進められます"},403);
@@ -589,7 +614,6 @@ export class RoomDO {
       }
       if(!me.left){
         me.left=true; me.leftAt=Date.now();
-        if(this.data.after && this.data.after.parts[me.id]){ delete this.data.after.parts[me.id]; this.afterResolveCheck(); }
         d.publicLog.push(me.name+" さんが退出しました");
         if(me.id===d.hostId){
           const cand=d.players.filter(p=>p.id!==me.id && !p.left).sort((a,b)=>((b.alive?1:0)-(a.alive?1:0)) || ((b.lastSeen||0)-(a.lastSeen||0)))[0];
@@ -644,6 +668,12 @@ function makeCode(){
 export default {
   async fetch(request, env){
     const url=new URL(request.url);
+    if(url.pathname==="/ws"){
+      const room=(url.searchParams.get("room")||"").toUpperCase();
+      if(!room) return json({error:"部屋コードが必要です"},400);
+      const stub=env.ROOMS.get(env.ROOMS.idFromName(room));
+      return stub.fetch(request);
+    }
     if(url.pathname==="/api/rooms"){
       const stub=env.REGISTRY.get(env.REGISTRY.idFromName("global"));
       const fwd=new URL(url.toString()); fwd.pathname="/list";
