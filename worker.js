@@ -536,7 +536,7 @@ export class RoomDO {
       if(act==="join"){
         if(!a.parts[me.id]){
           const playingNow=this.afterPlaying();
-          const midMatch = playingNow.length>=2;
+          const midMatch = a.round>1 || playingNow.some(id=>a.parts[id].move || a.parts[id].hp<3);
           a.parts[me.id]={hp: midMatch?0:3, playing: !midMatch, move:null, wins:0};
           if(midMatch) a.lastResult=me.name+" が霊界に来ました（次の試合から参加）";
         }
