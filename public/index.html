@@ -356,7 +356,7 @@ function defaultRoles(n){
   const wolves = n>=26?6:(n>=21?5:(n>=16?4:(n>=13?3:(n>=7?2:1))));
   const cfg = {wolf:wolves, ookami:0, seer:1, sage:0, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
   let used = cfg.wolf+cfg.seer+cfg.knight+cfg.medium+cfg.madman;
-  cfg.villager = n-used;
+  cfg.villager = Math.max(0, n-used);
   return cfg;
 }
 
@@ -1023,9 +1023,14 @@ async function refreshOnline(){
     renderOnline(v);
   }catch(e){
     if(/認証エラー/.test(e.message)){
+      const svRoom=O.room, svName=O.name;
       clearSession();
       if(oTimer)clearInterval(oTimer);
-      $("ogMsg").innerHTML="<p style='color:var(--red)'>"+e.message+" 最初から入り直してください。</p>";
+      O=null; arClose();
+      show("scr-online");
+      if(svName) $("onName").value=svName;
+      if(svRoom) $("onRoom").value=svRoom;
+      $("onError").textContent="セッションが切れていました（長時間応答がなかったため、参加者リストから外れた可能性があります）。同じ部屋コードで入り直してください。";
       return;
     }
     // 一時的な通信エラーではポーリングを止めない（画面が固まる原因になるため）
