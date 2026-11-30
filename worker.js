@@ -3,17 +3,17 @@
 // Only game actions travel over the network: join, start, night actions, votes.
 // There is intentionally NO endpoint that accepts free-text messages.
 const ROLE_DEFS = {
-  wolf:{name:"人狼"}, madman:{name:"狂人"}, seer:{name:"占い師"}, sage:{name:"賢者"},
+  wolf:{name:"人狼"}, ookami:{name:"大狼"}, madman:{name:"狂人"}, seer:{name:"占い師"}, sage:{name:"賢者"},
   knight:{name:"騎士"}, medium:{name:"霊媒師"}, villager:{name:"村人"},
   fox:{name:"妖狐"}, haitoku:{name:"背徳者"}, fanatic:{name:"狂信者"},
   nekomata:{name:"猫又"}, teruteru:{name:"てるてる坊主"},
   hunter:{name:"ハンター"}, twins:{name:"共有者"}, dictator:{name:"独裁者"},
   god:{name:"神様"}, lover:{name:"恋人"}
 };
-const ROLE_KEYS = ["wolf","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
+const ROLE_KEYS = ["wolf","ookami","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 function defaultRoles(n){
   const wolves = n>=26?6:(n>=21?5:(n>=16?4:(n>=13?3:(n>=7?2:1))));
-  const cfg = {wolf:wolves, seer:1, sage:0, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
+  const cfg = {wolf:wolves, ookami:0, seer:1, sage:0, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
   cfg.villager = n - (cfg.wolf+cfg.seer+cfg.knight+cfg.medium+cfg.madman);
   return cfg;
 }
@@ -34,8 +34,8 @@ export class RoomDO {
     return p;
   }
   alive(){ return this.data.players.filter(p=>p.alive); }
-  wolves(){ return this.data.players.filter(p=>p.alive && p.role==="wolf"); }
-  nonWolves(){ return this.data.players.filter(p=>p.alive && p.role!=="wolf"); }
+  wolves(){ return this.data.players.filter(p=>p.alive && (p.role==="wolf" || p.role==="ookami")); }
+  nonWolves(){ return this.data.players.filter(p=>p.alive && p.role!=="wolf" && p.role!=="ookami"); }
   foxAlive(){ return this.data.players.some(p=>p.alive && p.role==="fox"); }
   killFoxFollowers(){
     // 背徳者は妖狐が死ぬと道連れで死ぬ
@@ -357,8 +357,8 @@ export class RoomDO {
     v.roleCfg = d.roleCfg || defaultRoles(d.players.length);
     if(me && d.phase!=="lobby"){
       v.myRole=me.role; v.myRoleName=ROLE_DEFS[me.role].name;
-      if(me.role==="wolf") v.wolfMates=d.players.filter(p=>p.role==="wolf"&&p.id!==me.id).map(p=>p.name);
-      if(me.role==="fanatic") v.wolfMates=d.players.filter(p=>p.role==="wolf").map(p=>p.name);
+      if(me.role==="wolf"||me.role==="ookami") v.wolfMates=d.players.filter(p=>(p.role==="wolf"||p.role==="ookami")&&p.id!==me.id).map(p=>p.name);
+      if(me.role==="fanatic") v.wolfMates=d.players.filter(p=>p.role==="wolf"||p.role==="ookami").map(p=>p.name);
       if(me.role==="haitoku"){ const fx=d.players.find(p=>p.role==="fox"); v.foxName=fx?fx.name:null; }
       if(me.role==="twins"){ v.twinMates=d.players.filter(p=>p.role==="twins"&&p.id!==me.id).map(p=>p.name); }
       if(me.role==="lover"){ const lv=d.players.find(p=>p.role==="lover"&&p.id!==me.id); v.loverName=lv?lv.name:null; }
@@ -389,7 +389,7 @@ export class RoomDO {
     if(me && me.alive){
       const n=d.night;
       if(d.phase==="night"){
-        if(me.role==="wolf"){
+        if(me.role==="wolf"||me.role==="ookami"){
           if(d.day===1){ v.acted=true; v.waitInfo="初日は襲撃できません（初日襲いなしルール）"; }
           else if(n.kill===null) v.action={type:"wolf", title:"🐺 襲撃する人を選んでください", targets:this.nonWolves().map(p=>({id:p.id,name:p.name}))};
           else { v.acted=true; v.waitInfo="今晩の襲撃先は "+d.players[n.kill].name+" です"; }
@@ -524,7 +524,7 @@ export class RoomDO {
       const cfg=this.data.roleCfg || defaultRoles(n);
       const cfgTotal=ROLE_KEYS.reduce((a,k)=>a+(cfg[k]||0),0);
       if(cfgTotal!==n) return json({error:"役職の合計（"+cfgTotal+"）が人数（"+n+"）と一致していません"},400);
-      if(!cfg.wolf) return json({error:"人狼が0人です"},400);
+      if(!cfg.wolf && !cfg.ookami) return json({error:"人狼が0人です"},400);
       if(cfg.twins===1) return json({error:"共有者は2人以上必要です"},400);
       if(cfg.lover===1 || cfg.lover>2) return json({error:"恋人はちょうど2人必要です"},400);
       const deck=[]; Object.keys(cfg).forEach(k=>{ for(let i=0;i<cfg[k];i++) deck.push(k); });
@@ -590,10 +590,10 @@ export class RoomDO {
       }
       if(!tp || tp.id===me.id) return json({error:"対象が不正です"},400);
       if(me.role!=="nekomata" && !tp.alive) return json({error:"対象が不正です"},400);
-      if(me.role==="wolf"){
+      if(me.role==="wolf"||me.role==="ookami"){
         if(d.day===1) return json({error:"初日は襲撃できません"},400);
         if(d.night.kill!==null) return json({error:"襲撃先は決定済みです"},400);
-        if(tp.role==="wolf") return json({error:"人狼は襲撃できません"},400);
+        if(tp.role==="wolf"||tp.role==="ookami") return json({error:"人狼は襲撃できません"},400);
         d.night.kill=target;
       } else if(me.role==="seer"){
         if(d.night.seerActed) return json({error:"占い済みです"},400);
