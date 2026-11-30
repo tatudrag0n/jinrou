@@ -726,7 +726,7 @@ function startVoting(idx, votes){
   const v=voters[idx];
   passTo(v,"投票です。処刑したい人を選んでください。",()=>{
     const targets=alivePlayers().filter(x=>x.id!==v.id).map(x=>({id:x.id,name:x.name}));
-    pickAction("🗳️ 投票：処刑したい人","あなたの1票です。他の人には見せないでください。「無投票（棄権）」も選べます。",targets,(tid)=>{
+    pickAction("🗳️ 投票：処刑したい人","あなたの1票です。他の人には見せないでください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップされます）。",targets,(tid)=>{
       if(tid===null){ votes[v.id]=-1; log(S.day+"日目投票："+v.name+" → 無投票（棄権）"); }
       else { votes[v.id]=tid; log(S.day+"日目投票："+v.name+" → "+S.players[tid].name); }
       startVoting(idx+1,votes);
@@ -739,8 +739,18 @@ function resolveVote(votes){
   Object.values(votes).forEach(tid=>{ if(tid===null||tid===-1){ abstain++; } else { count[tid]=(count[tid]||0)+1; } });
   let max=0; Object.values(count).forEach(c=>{ if(c>max)max=c; });
   const tops=Object.keys(count).filter(k=>count[k]===max).map(Number);
+  alivePlayers().forEach(p=>{ if(votes[p.id]===undefined) abstain++; });
+  const totalCast=Object.values(count).reduce((a,c)=>a+c,0)+abstain;
   let detail=alivePlayers().map(p=>p.name+"："+(count[p.id]||0)+"票").join("、");
   if(abstain>0) detail+="、無投票（棄権）："+abstain+"票";
+  if(abstain*2>totalCast){
+    log(S.day+"日目投票：無投票が過半数（"+abstain+"/"+totalCast+"票、"+detail+"）のため処刑なし");
+    showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px'><b>無投票が過半数（"+abstain+"／"+totalCast+"票）のため、今日は処刑されませんでした。</b></p>",()=>{
+      if(checkWin()) return;
+      startNight();
+    });
+    return;
+  }
   if(tops.length===0){
     log(S.day+"日目投票：全員無投票（"+detail+"）のため処刑なし");
     showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px'><b>全員が無投票のため、今日は処刑されませんでした。</b></p>",()=>{
@@ -1046,7 +1056,7 @@ function renderOnline(v){
   if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
   if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
   if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
-  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「無投票（棄権）」も選べます。":(v.myVote===-1?"あなたは無投票（棄権）しました。":(v.waiting||"投票済みです。")))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
+  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップされます）。":(v.myVote===-1?"あなたは無投票（棄権）しました。":(v.waiting||"投票済みです。")))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
   if(v.phase==="voteResult") msg="<p>"+v.voteDetail+"</p><p style='font-size:17px;margin-top:6px'>"+v.voteMsg+"</p>";
   if(v.phase==="end") msg="<p style='font-size:19px'><b>"+(({village:"🎉 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",fox:"🦊 妖狐陣営の勝利！",teruteru:"🌤️ てるてる坊主の単独勝利！",god:"🌟 神様の単独勝利！",lover:"💘 恋人ペアの勝利！"})[v.winner]||"ゲーム終了")+"</b></p><p>"+v.endReason+"</p>"+(v.allRoles?"<table>"+v.allRoles.map(r=>"<tr><td>"+r.name+"</td><td>"+r.role+"</td><td>"+(r.alive?"生存":"死亡")+"</td></tr>").join("")+"</table>":"");
   if(!v.myAlive && v.phase!=="lobby" && v.phase!=="end") msg+="<p class='muted'>あなたは死亡しています。終わるまで見守ってください。</p>";
