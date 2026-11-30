@@ -183,14 +183,16 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   </div>
   <div class="card" id="ogRoleCard">
     <div style="display:flex;align-items:center;gap:10px">
-      <div id="ogRoleIcon" style="font-size:32px;line-height:1">❓</div>
-      <div style="flex:1;min-width:0">
-        <div id="ogRoleName" style="font-size:19px;font-weight:800">まだ役職はありません</div>
-        <div class="team" id="ogRoleTeam"></div>
+      <div id="ogRoleBody" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+        <div id="ogRoleIcon" style="font-size:32px;line-height:1">❓</div>
+        <div style="flex:1;min-width:0">
+          <div id="ogRoleName" style="font-size:19px;font-weight:800">まだ役職はありません</div>
+          <div class="team" id="ogRoleTeam"></div>
+        </div>
       </div>
       <button class="sub" id="ogRoleHide" style="flex:none">🙈 隠す</button>
     </div>
-    <div id="ogRoleBody">
+    <div id="ogRoleMore">
       <p id="ogRoleExtra" style="margin-top:8px"></p>
       <button class="sub" id="ogRoleDescToggle" style="margin-top:6px">役職の説明を見る</button>
       <p id="ogRoleDesc" class="muted hidden" style="margin-top:6px"></p>
@@ -1041,7 +1043,15 @@ function arConnect(){
   arWs.onerror=()=>{ const s=$("arStatus"); if(s) s.textContent="接続エラー。再試行します…"; };
 }
 function arClose(){ if(arWs){ try{ arWs.close(); }catch(e){} arWs=null; } arState=null; }
+let arLastSent=0, arLastAngle=null;
 function arSendAngle(a){
+  const now=performance.now();
+  if(arLastAngle!==null){
+    const d=Math.atan2(Math.sin(a-arLastAngle), Math.cos(a-arLastAngle));
+    if(Math.abs(d)<0.03 && now-arLastSent<150) return;
+  }
+  if(now-arLastSent<50) return;
+  arLastAngle=a; arLastSent=now;
   if(arWs && arWs.readyState===1) arWs.send(JSON.stringify({type:"dir",angle:a}));
 }
 function arSetDir(name){
@@ -1054,7 +1064,7 @@ function arStartLoop(){ if(arRaf) return; arRaf=true; requestAnimationFrame(arLo
 function arLoop(){
   if(!arWs){ arRaf=false; return; }
   requestAnimationFrame(arLoop);
-  if(!arState) return;
+  if(!arState || document.hidden) return;
   const card=$("ogDeadGame"); if(!card || card.classList.contains("hidden")) return;
   arDrawFrame();
 }
@@ -1142,9 +1152,10 @@ $("ogRoleHide").onclick=()=>{ ogRoleHidden=!ogRoleHidden; applyRoleHidden(); };
 $("ogRoleDescToggle").onclick=()=>{ const d=$("ogRoleDesc"); d.classList.toggle("hidden"); $("ogRoleDescToggle").textContent=d.classList.contains("hidden")?"役職の説明を見る":"役職の説明を閉じる"; };
 $("ogLogToggle").onclick=()=>{ const d=$("ogLog"); d.classList.toggle("hidden"); $("ogLogToggle").textContent=d.classList.contains("hidden")?"📜 経過ログを見る":"📜 経過ログを閉じる"; };
 function applyRoleHidden(){
-  $("ogRoleBody").style.display=ogRoleHidden?"none":"";
+  $("ogRoleBody").style.display=ogRoleHidden?"none":"flex";
+  $("ogRoleMore").style.display=ogRoleHidden?"none":"";
   $("ogRoleHiddenNote").classList.toggle("hidden", !ogRoleHidden);
-  $("ogRoleHide").textContent=ogRoleHidden?"👀 役職を表示する":"🙈 役職を隠す";
+  $("ogRoleHide").textContent=ogRoleHidden?"👀 表示する":"🙈 隠す";
 }
 setInterval(()=>{
   const el=$("ogTimer"); if(!el) return;
@@ -1194,6 +1205,8 @@ function renderOnline(v){
   // actions
   if(!v.action || v.action.type!=="vote") ogPendingVote=null;
   if(!v.action || (ogPendingAct && ogPendingAct.type!==v.action.type)) ogPendingAct=null;
+  const aSig=[v.phase, v.day, v.action?v.action.type:"", v.action?v.action.targets.map(t=>t.id).join(","):"", v.acted?1:0, ogPendingVote?ogPendingVote.id:"", ogPendingAct?ogPendingAct.type+":"+ogPendingAct.id:"", v.isHost?1:0].join("|");
+  if(aSig!==OG.aSig){ OG.aSig=aSig;
   const box=$("ogActions"); box.innerHTML="";
   if(v.action){
     v.action.targets.forEach(t=>{
@@ -1270,7 +1283,10 @@ function renderOnline(v){
     sk.onclick=()=>{ ogPendingAct={id:-1, type:"nekomata", q:"今晩は蘇生しないで決定しますか？（能力は残ります）"}; renderOnline(v); };
     box.appendChild(sk);
   }
+  }
   // lobby role config
+  const cSig=v.phase+"|"+JSON.stringify(v.roleCfg||{})+"|"+v.players.length+"|"+(v.isHost?1:0);
+  if(cSig!==OG.cSig){ OG.cSig=cSig;
   const cfgCard=$("ogConfigCard");
   if(v.phase==="lobby"){
     cfgCard.classList.remove("hidden");
@@ -1295,6 +1311,7 @@ function renderOnline(v){
       $("ogConfigBody").innerHTML="<p>"+ONLINE_ROLE_KEYS.filter(k=>cfg[k]).map(k=>"<span class='chip'>"+ROLE_ICONS[k]+" "+ROLE_NAMES[k]+"×"+cfg[k]+"</span>").join("")+"</p><p class='muted'>合計 "+total+" / "+v.players.length+"人。ホストが開始するのを待っています。</p>";
     }
   } else cfgCard.classList.add("hidden");
+  }
   $("ogStart").classList.toggle("hidden", !(v.isHost&&v.phase==="lobby"));
   $("ogAdvance").classList.toggle("hidden", !v.canAdvance);
   $("ogAdvance").textContent = v.phase==="voting" ? "ホスト：投票を締め切る（未投票の人は棄権）" : (v.phase==="night" ? "ホスト：夜を進める（未行動の人は行動なしで確定）" : (v.phase==="hunterShot" ? "ホスト：道連れをスキップする" : (v.phase==="morning" ? "ホスト：議論を始める" : (v.phase==="discussion" ? "ホスト：投票を始める" : (v.phase==="voteResult" ? "ホスト：次の夜へ進む" : "ホスト：次へ進める")))));
