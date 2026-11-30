@@ -806,7 +806,21 @@ function endGame(winner, reason){
   const tbl=$("endTable"); tbl.innerHTML="<tr><th>名前</th><th>役職</th><th>結果</th></tr>"+
     S.players.map(p=>"<tr><td>"+p.name+"</td><td>"+ROLES[p.role].icon+" "+ROLES[p.role].name+"</td><td>"+(p.alive?"生存":"死亡")+"</td></tr>").join("");
   $("endLog").textContent=S.log.join("\n");
-  $("btnAgain").onclick=()=>{ location.reload(); };
+  $("btnAgain").onclick=()=>{
+    const names=S.players.map(p=>p.name);
+    const n=names.length;
+    const total=ROLE_ORDER.reduce((a,k)=>a+roleCfg[k],0);
+    if(total!==n){ location.reload(); return; }
+    const opts=S.options;
+    S=newState();
+    S.options=opts;
+    const deck=[];
+    ROLE_ORDER.forEach(k=>{ for(let i=0;i<roleCfg[k];i++) deck.push(k); });
+    for(let i=deck.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [deck[i],deck[j]]=[deck[j],deck[i]]; }
+    S.players=names.map((name,i)=>({id:i,name:name,role:deck[i],alive:true,nekoUsed:false}));
+    log("ゲーム開始："+n+"人。役職構成 "+ROLE_ORDER.filter(k=>roleCfg[k]>0).map(k=>ROLES[k].name+"×"+roleCfg[k]).join("、"));
+    revealRoles(0);
+  };
   $("btnReset").onclick=()=>{ location.reload(); };
 }
 
@@ -992,7 +1006,7 @@ function renderOnline(v){
   // messages
   let msg="";
   if(v.phase==="lobby") msg="<p><b>やること：</b>① この部屋コードを友達に教える → ② 全員が入ったらホストが「ゲーム開始」を押す → ③ 役職が配られます。</p><p style='margin-top:6px'>現在の参加者：<b>"+v.players.length+"人</b>"+(v.players.length<4?"（開始には4人以上必要。あと"+(4-v.players.length)+"人）":"（開始できます）")+"</p><p class='muted' style='margin-top:6px'>ハウスルール：初日の夜は占いだけ（ランダム白）です。</p>";
-  if(v.phase==="night") msg="<p>夜です。"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":(v.waitInfo||"他の人の行動を待っています…"))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" の行動待ちです</p>":"");
+  if(v.phase==="night") msg="<p>夜です。"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":(v.waitInfo||"他の人の行動を待っています…"))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ 夜に行動する役職："+v.waitingFor.join("、")+"（誰が生きているか分からないよう、夜の間は全役職を表示します）</p>":"");
   if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
   if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
   if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
@@ -1019,6 +1033,18 @@ function renderOnline(v){
       try{ const nv=await post("/api/vote",{room:v.room,pid:O.pid,token:O.token,target:-1}); renderOnline(nv); }
       catch(e){ alert(e.message); refreshOnline(); } };
     box.appendChild(ab);
+  }
+  if(v.phase==="end"){
+    if(v.isHost){
+      const rb=document.createElement("button"); rb.textContent="🔁 同じメンバーでもう一試合する（ロビーに戻る）";
+      rb.onclick=async()=>{ rb.disabled=true;
+        try{ const nv=await post("/api/rematch",{room:v.room,pid:O.pid,token:O.token}); renderOnline(nv); }
+        catch(e){ alert(e.message); refreshOnline(); } };
+      box.appendChild(rb);
+    } else {
+      const rp=document.createElement("p"); rp.className="muted"; rp.textContent="ホストが「もう一試合」を押すと、同じメンバーで続けて遊べます。";
+      box.appendChild(rp);
+    }
   }
   if(v.action&&v.action.type==="hunter"){
     const sk=document.createElement("button"); sk.className="sub"; sk.textContent="道連れにしない";
@@ -1068,7 +1094,7 @@ function renderOnline(v){
   if(v.phase==="lobby") now = v.isHost ? "👉 全員そろったら下の「ゲーム開始」を押してください" : "👉 ホストがゲームを始めるのを待っています";
   else if(!v.myAlive && v.phase!=="end") now="💀 あなたは死亡しています。下の霊界バトルで死者同士戦えます";
   else if(v.action) now="👉 あなたの番です！下のボタンから選んでください";
-  else if(v.phase==="night") now="⏳ 夜です。"+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"の行動を待っています" : "他の人の行動を待っています");
+  else if(v.phase==="night") now="⏳ 夜です。"+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"が行動中です" : "他の人の行動を待っています");
   else if(v.phase==="morning") now = v.isHost ? "👉 朝の結果を確認したら「議論を始める」を押してください" : "⏳ ホストが議論を始めるのを待っています";
   else if(v.phase==="discussion") now="🗣️ 通話や対面で議論してください"+(v.isHost?"。話し終わったら「投票を始める」を押してください":"");
   else if(v.phase==="voting") now="⏳ "+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"さんの投票を待っています" : "集計中です");
