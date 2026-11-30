@@ -175,8 +175,8 @@ export class RoomDO {
     let detail=this.alive().map(p=>p.name+"："+(count[p.id]||0)+"票").join("、");
     if(abstain>0) detail+="、無投票（棄権）："+abstain+"票";
     d.voteDetail=detail;
-    if(abstain*2>totalCast){ d.voteMsg="無投票が過半数（"+abstain+"／"+totalCast+"票）のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：無投票が過半数で処刑なし（"+detail+"）"); }
-    else if(tops.length===0){ d.voteMsg="全員が無投票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：全員無投票で処刑なし（"+detail+"）"); }
+    if(abstain*2>totalCast){ d.voteMsg="無投票が過半数（"+abstain+"／"+totalCast+"票）のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：無投票が過半数で処刑なし（"+detail+"）"); d.noVote=[]; }
+    else if(tops.length===0){ d.voteMsg="全員が無投票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：全員無投票で処刑なし（"+detail+"）"); d.noVote=[]; }
     else if(tops.length>1){ d.voteMsg="同票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：同票で処刑なし（"+detail+"）"); }
     else {
       const t=d.players[tops[0]]; t.alive=false; d.lastExecuted=t.id;
@@ -333,6 +333,7 @@ export class RoomDO {
     // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
     v.waitingFor=[];
     if(d.phase==="night" && d.nightEndsAt) v.nightLeft=Math.max(0, Math.ceil((d.nightEndsAt-Date.now())/1000));
+    if(d.phase==="voting" && d.voteEndsAt) v.voteLeft=Math.max(0, Math.ceil((d.voteEndsAt-Date.now())/1000));
     if(d.phase==="voting"){
       v.waitingFor=this.alive().filter(p=>!p.left && d.votes[p.id]===undefined).map(p=>p.name);
     }
@@ -399,7 +400,7 @@ export class RoomDO {
       const pid=0;
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
-        night:null, nightEndsAt:null, votes:{}, publicLog:["部屋が作られました"], seerResults:{}, mediumResult:null, roleCfg:null,
+        night:null, nightEndsAt:null, votes:{}, voteEndsAt:null, publicLog:["部屋が作られました"], seerResults:{}, mediumResult:null, roleCfg:null,
         lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{} };
       await this.save();
       await this.syncRegistry();
@@ -444,7 +445,9 @@ export class RoomDO {
       if(dd.phase==="voting"){
         let changed=false;
         this.alive().forEach(p=>{ if(dd.votes[p.id]===undefined && this.gone(p)){ dd.votes[p.id]=-1; (dd.noVote=dd.noVote||[]).push(p.id); changed=true; } });
+        const voteExpired = dd.voteEndsAt && Date.now()>=dd.voteEndsAt;
         if(Object.keys(dd.votes).length>=this.alive().length && Object.keys(dd.votes).length>0){ this.resolveVote(); changed=true; }
+        else if(voteExpired){ this.resolveVote(); changed=true; }
         if(changed) dirty=true;
       }
       if(dd.phase==="hunterShot"){ const hp=dd.players[dd.pendingHunter]; if(hp && this.gone(hp)){ await this.finishHunterShot(hp,-1); dirty=true; } }
@@ -610,7 +613,7 @@ export class RoomDO {
       if(me.id!==d.hostId) return json({error:"ホストだけが始められます"},403);
       if(d.phase!=="end") return json({error:"ゲーム終了後だけ使えます"},400);
       d.matchNo=(d.matchNo||1)+1;
-      d.phase="lobby"; d.day=0; d.night=null; d.nightEndsAt=null; d.votes={};
+      d.phase="lobby"; d.day=0; d.night=null; d.nightEndsAt=null; d.votes={}; d.voteEndsAt=null;
       d.lastGuard=null; d.lastExecuted=null; d.morningMsg=""; d.voteMsg=""; d.voteDetail="";
       d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.mediumResult=null; d.noVote=[];
       d.publicLog=["第"+d.matchNo+"試合目のロビーです。同じメンバーと設定で続けられます。ホストが開始してください"];
@@ -623,7 +626,7 @@ export class RoomDO {
       const d=this.data;
       if(me.id!==d.hostId) return json({error:"ホストだけが進められます"},403);
       if(d.phase==="morning"){ d.phase="discussion"; }
-      else if(d.phase==="discussion"){ d.phase="voting"; d.votes={}; }
+      else if(d.phase==="discussion"){ d.phase="voting"; d.votes={}; d.voteEndsAt=Date.now()+60000; }
       else if(d.phase==="voting"){ this.resolveVote(); }
       else if(d.phase==="night"){ await this.resolveNight(); }
       else if(d.phase==="hunterShot"){ await this.finishHunterShot(d.players[d.pendingHunter], -1); }
