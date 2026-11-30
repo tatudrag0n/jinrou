@@ -925,6 +925,7 @@ const ROLE_NAMES={wolf:"人狼",seer:"占い師",sage:"賢者",knight:"騎士",m
 const ROLE_DESCS={wolf:"毎晩、仲間の人狼と1人を襲撃します。人狼同士は互いに分かります。",seer:"毎晩1人を占い、人狼かどうか分かります。初日はランダム白が自動で出ます。",knight:"毎晩1人を護衛し、襲撃から守ります。自分は守れず、同じ人は2晩連続で守れません。初日は守れません。",medium:"処刑された人が人狼だったかどうか、夜に分かります。",madman:"人狼陣営の人間。人狼が勝てば勝ち。占いでは「人狼ではない」と出ます。",fanatic:"人狼陣営。人狼が誰か分かります（人狼からは分かりません）。",fox:"襲撃では死にませんが、占われると死にます。最後まで生き残れば単独勝利。",haitoku:"妖狐が誰か分かります。妖狐が死ぬと道連れで死にます。妖狐が勝てば勝ち。",nekomata:"1回だけ、死んだ人を夜に生き返らせられます。",teruteru:"投票で処刑されると単独勝利。襲われて死ぬと負けです。",hunter:"襲撃・処刑・独裁で死んだとき、1人を道連れにできます。",twins:"共有者同士はお互いが誰か分かっています。",dictator:"1回だけ、議論の終わりに正体を明かして1人を追放できます（その日は投票なし）。",god:"全員の役職を知っています。最後まで生き残れば単独勝利。",lover:"恋人同士はお互いが分かります。2人とも最後まで生き残れば勝利。片方が死ぬともう片方も死にます。",villager:"能力はありません。議論と投票で人狼を見つけてください。"};
 const ONLINE_ROLE_KEYS=["wolf","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 let O=null, oTimer=null;
+const OG={};
 let helpReturn="scr-setup";
 function openHelp(from){ helpReturn=from; show("scr-help"); }
 $("btnHelp1").onclick=()=>openHelp("scr-setup");
