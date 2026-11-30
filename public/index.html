@@ -981,7 +981,7 @@ let searchDeb=null;
 $("onSearchQ").addEventListener("input",()=>{ clearTimeout(searchDeb); searchDeb=setTimeout(loadRooms,400); });
 function saveSession(){ try{ if(O) localStorage.setItem("jinrou-session", JSON.stringify(O)); }catch(e){} }
 function clearSession(){ try{ localStorage.removeItem("jinrou-session"); }catch(e){} }
-function startOnlinePolling(){ if(O && !O.name) O.name=$("onName").value.trim(); saveSession(); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
+function startOnlinePolling(){ if(O && !O.name) O.name=$("onName").value.trim(); saveSession(); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,5000); }
 // 名前を保存して次回自動入力する
 try{ const sn=localStorage.getItem("jinrou-name"); if(sn && !$("onName").value) $("onName").value=sn; }catch(e){}
 $("onName").addEventListener("input",()=>{ try{ localStorage.setItem("jinrou-name", $("onName").value.trim()); }catch(e){} });
