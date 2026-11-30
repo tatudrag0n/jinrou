@@ -139,12 +139,18 @@ export class RoomDO {
       const fx=d.players[n.curseFox];
       if(fx && fx.alive){ fx.alive=false; deaths.push(fx); d.publicLog.push(d.day+"日目朝：妖狐が呪殺された"); }
     }
+    // 孤独死：前の日に投票の操作をしなかった生存者は翌朝に死ぬ
+    const lonely=[];
+    (d.noVote||[]).forEach(id=>{ const p=d.players[id]; if(p && p.alive && !deaths.includes(p)){ p.alive=false; deaths.push(p); lonely.push(p); } });
+    d.noVote=[];
     const followers=this.killFoxFollowers();
     followers.forEach(p=>{ deaths.push(p); d.publicLog.push(d.day+"日目朝：背徳者が道連れで死亡"); });
     this.loverChain(deaths);
     let msg="";
-    if(deaths.length) msg=deaths.map(p=>p.name+" さん").join("、")+"が無残な姿で発見されました。";
-    else msg="昨晩は誰も死にませんでした。";
+    const normalDeaths=deaths.filter(p=>!lonely.includes(p));
+    if(normalDeaths.length) msg=normalDeaths.map(p=>p.name+" さん").join("、")+"が無残な姿で発見されました。";
+    else if(!lonely.length) msg="昨晩は誰も死にませんでした。";
+    lonely.forEach(p=>{ msg+=" "+p.name+" さんが孤独死しました（前日に操作がありませんでした）。"; d.publicLog.push(d.day+"日目朝："+p.name+" が孤独死"); });
     if(n.revive!==null && n.revive!==undefined){
       const rv=d.players[n.revive];
       if(rv && !rv.alive){ rv.alive=true; msg+=" そして、"+rv.name+" さんが蘇生しました！"; d.publicLog.push(d.day+"日目朝：猫又が "+rv.name+" を蘇生"); }
@@ -162,7 +168,7 @@ export class RoomDO {
     const d=this.data, count={};
     let abstain=0;
     Object.values(d.votes).forEach(t=>{ if(t===-1){ abstain++; } else { count[t]=(count[t]||0)+1; } });
-    this.alive().forEach(p=>{ if(d.votes[p.id]===undefined) abstain++; }); // 未投票（締め切り・退出）も無投票として数える
+    this.alive().forEach(p=>{ if(d.votes[p.id]===undefined){ abstain++; (d.noVote=d.noVote||[]).push(p.id); } }); // 未投票も無投票として数え、操作なしとして記録（翌朝に孤独死）
     const totalCast=Object.values(count).reduce((a,c)=>a+c,0)+abstain;
     let max=0; Object.values(count).forEach(c=>{ if(c>max)max=c; });
     const tops=Object.keys(count).filter(k=>count[k]===max).map(Number);
@@ -444,7 +450,7 @@ export class RoomDO {
       if(dd.phase==="night" && dd.night && this.nightComplete()){ await this.resolveNight(); dirty=true; }
       if(dd.phase==="voting"){
         let changed=false;
-        this.alive().forEach(p=>{ if(dd.votes[p.id]===undefined && this.gone(p)){ dd.votes[p.id]=-1; changed=true; } });
+        this.alive().forEach(p=>{ if(dd.votes[p.id]===undefined && this.gone(p)){ dd.votes[p.id]=-1; (dd.noVote=dd.noVote||[]).push(p.id); changed=true; } });
         if(Object.keys(dd.votes).length>=this.alive().length && Object.keys(dd.votes).length>0){ this.resolveVote(); changed=true; }
         if(changed) dirty=true;
       }
@@ -616,7 +622,7 @@ export class RoomDO {
       d.matchNo=(d.matchNo||1)+1;
       d.phase="lobby"; d.day=0; d.night=null; d.votes={};
       d.lastGuard=null; d.lastExecuted=null; d.morningMsg=""; d.voteMsg=""; d.voteDetail="";
-      d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.mediumResult=null;
+      d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.mediumResult=null; d.noVote=[];
       d.publicLog=["第"+d.matchNo+"試合目のロビーです。同じメンバーと設定で続けられます。ホストが開始してください"];
       d.players.forEach(p=>{ p.alive=true; p.left=false; p.role=null; p.nekoUsed=false; p.dictUsed=false; p.lastSeen=Date.now(); });
       await this.save();
