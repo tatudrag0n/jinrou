@@ -345,7 +345,7 @@ function newState(){
     day:0, phase:"setup",
     night:{kill:null, guard:null, divine:null, divineResult:null, mediumResult:null},
     lastGuardTarget:null,
-    log:[],
+    log:[], pubLog:[],
     votes:{},
     timerSec:0, timerId:null,
     options:{}
@@ -354,7 +354,7 @@ function newState(){
 function alivePlayers(){ return S.players.filter(p=>p.alive); }
 function aliveWolves(){ return S.players.filter(p=>p.alive && p.role==="wolf"); }
 function aliveNonWolves(){ return S.players.filter(p=>p.alive && p.role!=="wolf"); }
-function log(msg){ S.log.push(msg); }
+function log(msg, secret){ S.log.push(msg); if(!secret) S.pubLog.push(msg); }
 function $(id){ return document.getElementById(id); }
 function show(id){
   ["scr-setup","scr-pass","scr-role","scr-action","scr-gm","scr-log","scr-end","scr-online","scr-ogame","scr-help"].forEach(s=>$(s).classList.toggle("hidden", s!==id));
@@ -452,7 +452,7 @@ $("btnStart").onclick=()=>{
   S=newState();
   S.options={ firstNightGuard:false, seerFirstRandom:true, timer:parseInt($("optTimer").value,10) };
   const names=[];
-  for(let i=0;i<n;i++){ const v=($("name-"+i).value||"").trim(); names.push(v||("プレイヤー"+(i+1))); }
+  for(let i=0;i<n;i++){ const v=($("name-"+i).value||"").replace(/[<>&"'`]/g,"").trim(); names.push(v||("プレイヤー"+(i+1))); }
   if(new Set(names).size!==names.length){ alert("名前が重複しています。名前を変えてください。"); return; }
   const deck=[];
   ROLE_ORDER.forEach(k=>{ for(let i=0;i<roleCfg[k];i++) deck.push(k); });
@@ -539,7 +539,7 @@ function nightSteps(q, idx){
       pickAction("🐺 襲撃する人を選んでください","人狼の代表として、今晩襲う人を1人選んでください。",targets,(tid)=>{
         S.night.kill=tid;
         const t=S.players[tid];
-        log(S.day+"日目夜：人狼は "+t.name+" を襲撃先に選んだ");
+        log(S.day+"日目夜：人狼は "+t.name+" を襲撃先に選んだ", true);
         nightSteps(q,idx+1);
       },{allowSkip:false});
     },"🌙");
@@ -557,8 +557,8 @@ function nightSteps(q, idx){
         const cand=alivePlayers().filter(x=>x.id!==p.id && x.role!=="wolf");
         const t=cand[Math.floor(Math.random()*cand.length)];
         S.night.divine=t.id; S.night.divineResult=false;
-        if(t.role==="fox"){ S.night.curseFox=t.id; log(S.day+"日目夜：ランダム占いが妖狐 "+t.name+" に当たった（呪殺される）"); }
-        log(S.day+"日目夜：ランダム占いで "+t.name+" は「人狼ではない」");
+        if(t.role==="fox"){ S.night.curseFox=t.id; log(S.day+"日目夜：ランダム占いが妖狐 "+t.name+" に当たった（呪殺される）", true); }
+        log(S.day+"日目夜：ランダム占いで "+t.name+" は「人狼ではない」", true);
         showSeerResult(t,false,()=>nightSteps(q,idx+1));
       },"🌙");
       return;
@@ -568,8 +568,8 @@ function nightSteps(q, idx){
       pickAction("🔮 占う人を選んでください","1人を占い、人狼かどうかが分かります。",targets,(tid)=>{
         const t=S.players[tid]; const isWolf=t.role==="wolf";
         S.night.divine=tid; S.night.divineResult=isWolf;
-        if(t.role==="fox"){ S.night.curseFox=tid; log(S.day+"日目夜：占い師は妖狐 "+t.name+" を占った（呪殺される）"); }
-        log(S.day+"日目夜：占い師は "+t.name+" を占い「"+(isWolf?"人狼":"人狼ではない")+"」");
+        if(t.role==="fox"){ S.night.curseFox=tid; log(S.day+"日目夜：占い師は妖狐 "+t.name+" を占った（呪殺される）", true); }
+        log(S.day+"日目夜：占い師は "+t.name+" を占い「"+(isWolf?"人狼":"人狼ではない")+"」", true);
         showSeerResult(t,isWolf,()=>nightSteps(q,idx+1));
       },{allowSkip:false});
     },"🌙");
@@ -577,9 +577,9 @@ function nightSteps(q, idx){
     passTo(p,"夜の行動です。護衛する人を選んでください。",()=>{
       let targets=alivePlayers().filter(x=>x.id!==p.id).map(x=>({id:x.id,name:x.name, sub:(S.lastGuardTarget===x.id?"前夜に護衛したため選べません":"")}));
       pickAction("🛡️ 護衛する人を選んでください","選んだ人は今晩襲撃されても死にません。自分は選べません。同じ人を2晩連続では護衛できません。「対象を選ばない」を押すと今晩は誰も守りません。",targets.filter(t=>S.lastGuardTarget!==t.id),(tid)=>{
-        if(tid===null){ S.night.guard=null; log(S.day+"日目夜：騎士は誰も護衛しなかった"); nightSteps(q,idx+1); return; }
+        if(tid===null){ S.night.guard=null; log(S.day+"日目夜：騎士は誰も護衛しなかった", true); nightSteps(q,idx+1); return; }
         S.night.guard=tid;
-        log(S.day+"日目夜：騎士は "+S.players[tid].name+" を護衛");
+        log(S.day+"日目夜：騎士は "+S.players[tid].name+" を護衛", true);
         nightSteps(q,idx+1);
       });
     },"🌙");
@@ -587,16 +587,16 @@ function nightSteps(q, idx){
     passTo(p,"夜の行動です。蘇生するかどうか選んでください。",()=>{
       const targets=S.players.filter(x=>!x.alive).map(x=>({id:x.id,name:x.name}));
       pickAction("🐱 蘇生する人を選んでください","ゲーム中1回だけ、死んだ人1人を生き返らせられます。「対象を選ばない」を押すと今晩は蘇生せず、能力も残ります。",targets,(tid)=>{
-        if(tid===null){ log(S.day+"日目夜：猫又は蘇生しなかった"); nightSteps(q,idx+1); return; }
+        if(tid===null){ log(S.day+"日目夜：猫又は蘇生しなかった", true); nightSteps(q,idx+1); return; }
         S.night.revive=tid; p.nekoUsed=true;
-        log(S.day+"日目夜：猫又は "+S.players[tid].name+" の蘇生を選んだ");
+        log(S.day+"日目夜：猫又は "+S.players[tid].name+" の蘇生を選んだ", true);
         nightSteps(q,idx+1);
       });
     },"🌙");
   } else if(step.type==="medium"){
     passTo(p,"夜の確認です。霊媒結果を確認してください。",()=>{
       const t=S.lastExecuted; const isWolf=t.role==="wolf";
-      log(S.day+"日目夜：霊媒師は処刑された "+t.name+" が「"+(isWolf?"人狼":"人狼ではない")+"」と知った");
+      log(S.day+"日目夜：霊媒師は処刑された "+t.name+" が「"+(isWolf?"人狼":"人狼ではない")+"」と知った", true);
       show("scr-role");
       $("roleIcon").textContent="👻"; $("roleName").textContent="霊媒結果"; $("roleName").style.color="var(--blue)";
       $("roleTeam").textContent="";
@@ -621,7 +621,7 @@ function loverChainDie(deaths){
     for(const p of [...deaths]){
       if(p.role==="lover"){
         const partner=S.players.find(x=>x.role==="lover"&&x.id!==p.id);
-        if(partner && partner.alive){ partner.alive=false; deaths.push(partner); added=true; log(S.day+"日目：恋人 "+partner.name+" が道連れで死亡"); }
+        if(partner && partner.alive){ partner.alive=false; deaths.push(partner); added=true; log(S.day+"日目：恋人 "+partner.name+" が道連れで死亡", true); }
       }
     }
   }
@@ -635,7 +635,7 @@ function hunterShotStep(deadHunter, next){
     pickAction("🏹 道連れにする人を選んでください","あなたはハンターです。倒れるとき、1人を道連れにできます。「対象を選ばない」を押すと道連れなしです。",targets,(tid)=>{
       if(tid===null){ log(S.day+"日目：ハンター "+deadHunter.name+" は道連れをしなかった"); next(); return; }
       const t=S.players[tid]; t.alive=false;
-      log(S.day+"日目：ハンターの道連れで "+t.name+" が死亡（役職："+ROLES[t.role].name+"）");
+      log(S.day+"日目：ハンターの道連れで "+t.name+" が死亡（役職："+ROLES[t.role].name+"）", true);
       const chain=[t];
       if(t.role==="fox") foxFollowersDie().forEach(p=>chain.push(p));
       loverChainDie(chain);
@@ -649,7 +649,7 @@ function hunterShotStep(deadHunter, next){
 function foxFollowersDie(){
   const dead=[];
   if(!S.players.some(p=>p.alive&&p.role==="fox")){
-    S.players.filter(p=>p.alive&&p.role==="haitoku").forEach(p=>{ p.alive=false; dead.push(p); log(S.day+"日目：背徳者 "+p.name+" が妖狐の道連れで死亡"); });
+    S.players.filter(p=>p.alive&&p.role==="haitoku").forEach(p=>{ p.alive=false; dead.push(p); log(S.day+"日目：背徳者 "+p.name+" が妖狐の道連れで死亡", true); });
   }
   return dead;
 }
@@ -657,13 +657,13 @@ function resolveNight(){
   const deaths=[];
   if(S.night.kill!==null && S.night.kill!==undefined){
     const victim=S.players[S.night.kill];
-    if(victim.role==="fox"){ log(S.day+"日目朝：人狼は妖狐 "+victim.name+" を襲ったが、妖狐は死ななかった"); }
+    if(victim.role==="fox"){ log(S.day+"日目朝：人狼は妖狐 "+victim.name+" を襲ったが、妖狐は死ななかった", true); }
     else if(S.night.guard===victim.id){ log(S.day+"日目朝：襲撃は騎士の護衛で防がれた"); }
-    else { victim.alive=false; deaths.push(victim); log(S.day+"日目朝："+victim.name+" が襲撃で死亡（役職："+ROLES[victim.role].name+"）"); }
+    else { victim.alive=false; deaths.push(victim); log(S.day+"日目朝："+victim.name+" が襲撃で死亡（役職："+ROLES[victim.role].name+"）", true); }
   }
   if(S.night.curseFox!==null && S.night.curseFox!==undefined){
     const fx=S.players[S.night.curseFox];
-    if(fx && fx.alive){ fx.alive=false; deaths.push(fx); log(S.day+"日目朝：妖狐 "+fx.name+" が呪殺で死亡"); }
+    if(fx && fx.alive){ fx.alive=false; deaths.push(fx); log(S.day+"日目朝：妖狐 "+fx.name+" が呪殺で死亡", true); }
   }
   foxFollowersDie().forEach(p=>deaths.push(p));
   loverChainDie(deaths);
@@ -706,7 +706,7 @@ function dictatorCheck(next){
       if(tid===null){ next(); return; }
       d.dictUsed=true;
       const t=S.players[tid]; t.alive=false; S.lastExecuted=t;
-      log(S.day+"日目：独裁者 "+d.name+" が正体を明かし、"+t.name+" を追放（役職："+ROLES[t.role].name+"）");
+      log(S.day+"日目：独裁者 "+d.name+" が正体を明かし、"+t.name+" を追放（役職："+ROLES[t.role].name+"）", true);
       const chain=[t];
       if(t.role==="fox") foxFollowersDie().forEach(p=>chain.push(p));
       loverChainDie(chain);
@@ -727,8 +727,8 @@ function startVoting(idx, votes){
   passTo(v,"投票です。処刑したい人を選んでください。",()=>{
     const targets=alivePlayers().filter(x=>x.id!==v.id).map(x=>({id:x.id,name:x.name}));
     pickAction("🗳️ 投票：処刑したい人","あなたの1票です。他の人には見せないでください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップされます）。",targets,(tid)=>{
-      if(tid===null){ votes[v.id]=-1; log(S.day+"日目投票："+v.name+" → 無投票（棄権）"); }
-      else { votes[v.id]=tid; log(S.day+"日目投票："+v.name+" → "+S.players[tid].name); }
+      if(tid===null){ votes[v.id]=-1; log(S.day+"日目投票："+v.name+" → 無投票（棄権）", true); }
+      else { votes[v.id]=tid; log(S.day+"日目投票："+v.name+" → "+S.players[tid].name, true); }
       startVoting(idx+1,votes);
     },{allowSkip:true, skipLabel:"無投票（棄権）"});
   },"🗳️");
@@ -770,7 +770,7 @@ function resolveVote(votes){
   const target=S.players[tops[0]];
   target.alive=false;
   S.lastExecuted=target;
-  log(S.day+"日目投票："+detail+" → "+target.name+" が処刑（役職："+ROLES[target.role].name+"）");
+  log(S.day+"日目投票："+detail+" → "+target.name+" が処刑（役職："+ROLES[target.role].name+"）", true);
   if(target.role==="teruteru"){
     showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px;font-size:18px'><b>"+target.name+"</b> さんが処刑されました。</p>",()=>{
       endGame("teruteru", target.name+" はてるてる坊主でした。処刑されたため、てるてる坊主の単独勝利です。");
@@ -851,7 +851,7 @@ function showGm(title, bodyHtml, onNext, withTimer){
   gmNextCb=onNext;
 }
 $("btnGmNext").onclick=()=>{ stopTimer(); if(gmNextCb){ const cb=gmNextCb; gmNextCb=null; cb(); } };
-$("btnGmLog").onclick=()=>{ $("logBody").textContent=S?S.log.join("\n"):""; show("scr-log"); };
+$("btnGmLog").onclick=()=>{ $("logBody").textContent=S?S.pubLog.join("\n"):""; show("scr-log"); };
 $("btnLogBack").onclick=()=>{ show("scr-gm"); };
 function renderAlive(){
   $("gmAlive").innerHTML = S.players.map(p=>"<span class='chip "+(p.alive?"":"dead")+"'>"+(p.alive?"🟢":"💀")+" "+p.name+"</span>").join("");
