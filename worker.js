@@ -14,7 +14,7 @@ const ROLE_KEYS = ["wolf","ookami","seer","sage","knight","medium","madman","fan
 function defaultRoles(n){
   const wolves = n>=26?6:(n>=21?5:(n>=16?4:(n>=13?3:(n>=7?2:1))));
   const cfg = {wolf:wolves, ookami:0, seer:1, sage:0, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
-  cfg.villager = n - (cfg.wolf+cfg.seer+cfg.knight+cfg.medium+cfg.madman);
+  cfg.villager = Math.max(0, n - (cfg.wolf+cfg.seer+cfg.knight+cfg.medium+cfg.madman));
   return cfg;
 }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
@@ -498,7 +498,7 @@ export class RoomDO {
       if(dd.phase==="hunterShot"){ const hp=dd.players[dd.pendingHunter]; if(hp && this.gone(hp)){ await this.finishHunterShot(hp,-1); dirty=true; } }
       if(dd.phase==="lobby"){
         const before=dd.players.length;
-        dd.players=dd.players.filter(p=>p.id===dd.hostId || Date.now()-(p.lastSeen||0)<=120000);
+        dd.players=dd.players.filter(p=>p.id===dd.hostId || Date.now()-(p.lastSeen||0)<=1800000);
         if(dd.players.length!==before){ dd.publicLog.push("応答のない参加者をロビーから外しました"); dirty=true; await this.syncRegistry(); }
       }
       if(dirty) await this.save();
