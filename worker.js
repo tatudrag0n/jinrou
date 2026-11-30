@@ -332,14 +332,7 @@ export class RoomDO {
     if(d.phase==="end"){ v.allRoles=d.players.map(p=>({name:p.name, role:ROLE_DEFS[p.role].name, alive:p.alive})); }
     // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
     v.waitingFor=[];
-    if(d.phase==="night" && d.night){
-      // 情報漏洩防止：生存・行動済みに関係なく、その試合に存在する夜役職を夜の間ずっと表示する
-      const present=new Set(d.players.map(p=>p.role));
-      if(d.day>1 && present.has("wolf")) v.waitingFor.push("人狼");
-      if(present.has("seer")) v.waitingFor.push("占い師");
-      if(d.day>1 && present.has("knight")) v.waitingFor.push("騎士");
-      if(d.day>1 && present.has("nekomata")) v.waitingFor.push("猫又");
-    }
+    if(d.phase==="night" && d.nightEndsAt) v.nightLeft=Math.max(0, Math.ceil((d.nightEndsAt-Date.now())/1000));
     if(d.phase==="voting"){
       v.waitingFor=this.alive().filter(p=>!p.left && d.votes[p.id]===undefined).map(p=>p.name);
     }
@@ -406,7 +399,7 @@ export class RoomDO {
       const pid=0;
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
-        night:null, votes:{}, publicLog:["部屋が作られました"], seerResults:{}, mediumResult:null, roleCfg:null,
+        night:null, nightEndsAt:null, votes:{}, publicLog:["部屋が作られました"], seerResults:{}, mediumResult:null, roleCfg:null,
         lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{} };
       await this.save();
       await this.syncRegistry();
@@ -447,7 +440,7 @@ export class RoomDO {
       }
       // ブラウザを閉じる等で応答が途絶えた人を待たずに進める（60秒応答なし＝退出扱い）
       const dd=this.data;
-      if(dd.phase==="night" && dd.night && this.nightComplete()){ await this.resolveNight(); dirty=true; }
+      if(dd.phase==="night" && dd.day>1 && dd.nightEndsAt && Date.now()>=dd.nightEndsAt){ await this.resolveNight(); dirty=true; }
       if(dd.phase==="voting"){
         let changed=false;
         this.alive().forEach(p=>{ if(dd.votes[p.id]===undefined && this.gone(p)){ dd.votes[p.id]=-1; (dd.noVote=dd.noVote||[]).push(p.id); changed=true; } });
@@ -529,14 +522,12 @@ export class RoomDO {
       if(me.role==="knight" && target===-1){
         if(d.night.knightActed) return json({error:"行動済みです"},400);
         d.night.knightActed=true; d.night.guard=null; // 護衛しない
-        if(this.nightComplete()) await this.resolveNight();
         await this.save();
         return json(this.view(me));
       }
       if(me.role==="nekomata" && target===-1){
         if(d.night.nekoActed) return json({error:"行動済みです"},400);
         d.night.nekoActed=true; // 蘇生しない（能力は温存）
-        if(this.nightComplete()) await this.resolveNight();
         await this.save();
         return json(this.view(me));
       }
@@ -562,7 +553,6 @@ export class RoomDO {
         if(d.lastGuard===target) return json({error:"同じ人を2晩連続では護衛できません"},400);
         d.night.knightActed=true; d.night.guard=target;
       } else return json({error:"あなたの役職に夜の行動はありません"},400);
-      if(this.nightComplete()) await this.resolveNight();
       await this.save();
       return json(this.view(me));
     }
@@ -620,7 +610,7 @@ export class RoomDO {
       if(me.id!==d.hostId) return json({error:"ホストだけが始められます"},403);
       if(d.phase!=="end") return json({error:"ゲーム終了後だけ使えます"},400);
       d.matchNo=(d.matchNo||1)+1;
-      d.phase="lobby"; d.day=0; d.night=null; d.votes={};
+      d.phase="lobby"; d.day=0; d.night=null; d.nightEndsAt=null; d.votes={};
       d.lastGuard=null; d.lastExecuted=null; d.morningMsg=""; d.voteMsg=""; d.voteDetail="";
       d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.mediumResult=null; d.noVote=[];
       d.publicLog=["第"+d.matchNo+"試合目のロビーです。同じメンバーと設定で続けられます。ホストが開始してください"];
@@ -639,6 +629,7 @@ export class RoomDO {
       else if(d.phase==="hunterShot"){ await this.finishHunterShot(d.players[d.pendingHunter], -1); }
       else if(d.phase==="voteResult"){
         d.day++; d.phase="night"; d.night={kill:null, guard:null, seerActed:false, knightActed:false, nekoActed:false, revive:null, curseFox:null}; d.voteMsg=""; d.voteDetail="";
+        d.nightEndsAt=Date.now()+60000; // 夜はタイマー制（60秒固定。全員の行動が終わっても時間まで進まない＝タイミング漏洩防止）
       } else return json({error:"今は進められません"},400);
       await this.save();
       await this.syncRegistry();
@@ -663,7 +654,6 @@ export class RoomDO {
           if(cand){ d.hostId=cand.id; d.publicLog.push(cand.name+" さんがホストになりました"); }
         }
         if(d.phase==="hunterShot" && d.pendingHunter===me.id) await this.finishHunterShot(me, -1);
-        if(d.phase==="night" && this.nightComplete()) await this.resolveNight();
         if(d.phase==="voting" && Object.keys(d.votes).length>=this.alive().filter(p=>!this.gone(p)).length && Object.keys(d.votes).length>0) this.resolveVote();
         await this.save();
         await this.syncRegistry();
