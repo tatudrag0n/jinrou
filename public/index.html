@@ -349,7 +349,7 @@ function newState(){
     day:0, phase:"setup",
     night:{kill:null, guard:null, divine:null, divineResult:null, mediumResult:null},
     lastGuardTarget:null,
-    log:[], pubLog:[],
+    log:[], pubLog:[], seerHistory:[], mediumHistory:[],
     votes:{},
     timerSec:0, timerId:null,
     options:{}
@@ -604,18 +604,20 @@ function nightSteps(q, idx){
       show("scr-role");
       $("roleIcon").textContent="👻"; $("roleName").textContent="霊媒結果"; $("roleName").style.color="var(--blue)";
       $("roleTeam").textContent="";
+      S.mediumHistory.push({day:S.day, name:t.name, isWolf:isWolf});
       $("roleDesc").textContent="昨日処刑された "+t.name+" は「"+(isWolf?"人狼でした":"人狼ではありませんでした")+"」。";
-      $("roleExtra").innerHTML="";
+      $("roleExtra").innerHTML="<p class='muted'>これまでの霊媒結果："+S.mediumHistory.map(r=>r.day+"日目 "+r.name+"＝「"+(r.isWolf?"人狼だった":"人狼ではなかった")+"」").join("、")+"</p>";
       $("btnRoleDone").onclick=()=>nightSteps(q,idx+1);
     },"🌙");
   }
 }
 function showSeerResult(t,isWolf,done){
+  S.seerHistory.push({day:S.day, name:t.name, isWolf:isWolf});
   show("scr-role");
   $("roleIcon").textContent="🔮"; $("roleName").textContent="占い結果"; $("roleName").style.color="var(--blue)";
   $("roleTeam").textContent="";
   $("roleDesc").textContent=t.name+" は「"+(isWolf?"人狼です":"人狼ではありません")+"」。";
-  $("roleExtra").innerHTML="";
+  $("roleExtra").innerHTML="<p class='muted'>これまでの占い結果："+S.seerHistory.map(r=>r.day+"日目 "+r.name+"＝「"+(r.isWolf?"人狼":"人狼ではない")+"」").join("、")+"</p>";
   $("btnRoleDone").onclick=done;
 }
 function loverChainDie(deaths){
@@ -1053,8 +1055,10 @@ function renderOnline(v){
   // role
   if(v.myRole){ $("ogRoleIcon").textContent=ROLE_ICONS[v.myRole]; $("ogRoleName").textContent=v.myRoleName; $("ogRoleTeam").textContent=({"wolf":"人狼陣営","madman":"人狼陣営","fanatic":"人狼陣営","fox":"妖狐陣営","haitoku":"妖狐陣営","teruteru":"単独（処刑されたら勝利）","god":"単独（最後まで生き残れば勝利）","lover":"恋人ペア（2人で生き残れば勝利）"})[v.myRole]||"村人陣営";
     let ex=""; if(v.wolfMates&&v.wolfMates.length) ex="仲間の人狼："+v.wolfMates.join("、");
-    if(v.seerResult) ex+=" 🔮 最新の占い："+v.seerResult.targetName+" は「"+(v.seerResult.isWolf?"人狼":"人狼ではない")+"」（"+v.seerResult.day+"日目）";
-    if(v.mediumResult) ex+=" 👻 霊媒："+v.mediumResult.targetName+" は「"+(v.mediumResult.isWolf?"人狼だった":"人狼ではなかった")+"」";
+    if(v.seerHistory&&v.seerHistory.length) ex+=" 🔮 占い履歴："+v.seerHistory.map(r=>r.day+"日目 "+r.targetName+"＝「"+(r.isWolf?"人狼":"人狼ではない")+"」").join("、");
+    else if(v.seerResult) ex+=" 🔮 最新の占い："+v.seerResult.targetName+" は「"+(v.seerResult.isWolf?"人狼":"人狼ではない")+"」（"+v.seerResult.day+"日目）";
+    if(v.mediumHistory&&v.mediumHistory.length) ex+=" 👻 霊媒履歴："+v.mediumHistory.map(r=>r.day+"日目 "+r.targetName+"＝「"+(r.isWolf?"人狼だった":"人狼ではなかった")+"」").join("、");
+    else if(v.mediumResult) ex+=" 👻 霊媒："+v.mediumResult.targetName+" は「"+(v.mediumResult.isWolf?"人狼だった":"人狼ではなかった")+"」";
     if(v.foxName) ex+=" 🦊 妖狐は："+v.foxName;
     if(v.twinMates&&v.twinMates.length) ex+=" 👥 仲間の共有者："+v.twinMates.join("、");
     if(v.loverName) ex+=" 💘 あなたの恋人："+v.loverName;
