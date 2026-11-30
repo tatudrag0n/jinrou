@@ -162,12 +162,15 @@ export class RoomDO {
     const d=this.data, count={};
     let abstain=0;
     Object.values(d.votes).forEach(t=>{ if(t===-1){ abstain++; } else { count[t]=(count[t]||0)+1; } });
+    this.alive().forEach(p=>{ if(d.votes[p.id]===undefined) abstain++; }); // 未投票（締め切り・退出）も無投票として数える
+    const totalCast=Object.values(count).reduce((a,c)=>a+c,0)+abstain;
     let max=0; Object.values(count).forEach(c=>{ if(c>max)max=c; });
     const tops=Object.keys(count).filter(k=>count[k]===max).map(Number);
     let detail=this.alive().map(p=>p.name+"："+(count[p.id]||0)+"票").join("、");
     if(abstain>0) detail+="、無投票（棄権）："+abstain+"票";
     d.voteDetail=detail;
-    if(tops.length===0){ d.voteMsg="全員が無投票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：全員無投票で処刑なし（"+detail+"）"); }
+    if(abstain*2>totalCast){ d.voteMsg="無投票が過半数（"+abstain+"／"+totalCast+"票）のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：無投票が過半数で処刑なし（"+detail+"）"); }
+    else if(tops.length===0){ d.voteMsg="全員が無投票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：全員無投票で処刑なし（"+detail+"）"); }
     else if(tops.length>1){ d.voteMsg="同票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：同票で処刑なし（"+detail+"）"); }
     else {
       const t=d.players[tops[0]]; t.alive=false; d.lastExecuted=t.id;
