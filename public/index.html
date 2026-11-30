@@ -212,8 +212,8 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   </div>
   <div class="card hidden" id="ogDeadGame">
     <h3>🐍 霊界スネーク（死亡中・リアルタイム対戦）</h3>
-    <p class="muted">死者同士のリアルタイム対戦（スリザリオ風）です。ヘビは自動で進み続けるので、ボタン／スワイプ／矢印キーで向きを変えてください。⭐を食べると長くなって+1点。頭が壁や誰かの体（自分の体も）にぶつかると死んで、体は全部⭐になります。90秒で一番スコアが高い人の勝ちです。生きてる人には見えません。自分のヘビは頭に「▼YOU」の印と白い輪が付いています。</p>
-    <div class="center"><canvas id="arCanvas" width="320" height="240" style="background:#0d1220;border:1px solid var(--line);border-radius:8px;touch-action:none;max-width:100%"></canvas></div>
+    <p class="muted">死者同士のリアルタイム対戦（スリザリオ風）です。<b>画面をドラッグするとスティック操作</b>で、その方向に滑らかに曲がります（ボタン／矢印キーでも操作可）。⭐を食べると長くなって+1点。頭が壁や誰かの体（自分の体も）にぶつかると死んで、体は全部⭐になります。90秒で一番スコアが高い人の勝ちです。生きてる人には見えません。自分のヘビは頭に「▼YOU」の印と白い輪が付いています。</p>
+    <div class="center"><canvas id="arCanvas" width="640" height="480" style="background:#0d1220;border:1px solid var(--line);border-radius:8px;touch-action:none;max-width:100%"></canvas></div>
     <p id="arInfo" style="margin-top:8px;font-weight:700"></p>
     <div id="arBoard"></div>
     <div class="center" style="margin-top:10px">
@@ -1033,10 +1033,14 @@ function arConnect(){
   arWs.onerror=()=>{ const s=$("arStatus"); if(s) s.textContent="接続エラー。再試行します…"; };
 }
 function arClose(){ if(arWs){ try{ arWs.close(); }catch(e){} arWs=null; } arState=null; }
-function arSetDir(name){
-  const map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
-  if(arWs && arWs.readyState===1 && map[name]) arWs.send(JSON.stringify({type:"dir",dir:map[name]}));
+function arSendAngle(a){
+  if(arWs && arWs.readyState===1) arWs.send(JSON.stringify({type:"dir",angle:a}));
 }
+function arSetDir(name){
+  const map={up:-Math.PI/2, down:Math.PI/2, left:Math.PI, right:0};
+  if(name in map) arSendAngle(map[name]);
+}
+let arJoy=null;
 let arPrev=null, arPrevAt=0, arStateAt=0, arBoardSig="", arRaf=false;
 function arStartLoop(){ if(arRaf) return; arRaf=true; requestAnimationFrame(arLoop); }
 function arLoop(){
@@ -1048,54 +1052,62 @@ function arLoop(){
 }
 function arUpdateBoard(){
   if(!arState) return;
-  const sig=JSON.stringify([arState.phase, (arState.players||[]).map(p=>[p.name,p.score,p.body?p.body.length:0]), arState.wins||[]]);
+  const sig=JSON.stringify([arState.phase, (arState.players||[]).map(p=>[p.name,p.score,p.segs?p.segs.length:0]), arState.wins||[]]);
   if(sig===arBoardSig) return; arBoardSig=sig;
   $("arInfo").textContent = arState.phase==="ended" ? (arState.winnerMsg||"") : ("⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人");
   $("arBoard").innerHTML =
-    (arState.players||[]).slice().sort((a,b)=>b.score-a.score).map(pl=>"<span class='chip' style='border-color:"+pl.color+"'>🐍 "+pl.name+(O&&pl.name===O.name?"（あなた）":"")+"："+pl.score+"点・長さ"+(pl.body?pl.body.length:0)+"</span>").join("")
+    (arState.players||[]).slice().sort((a,b)=>b.score-a.score).map(pl=>"<span class='chip' style='border-color:"+pl.color+"'>🐍 "+pl.name+(O&&pl.name===O.name?"（あなた）":"")+"："+pl.score+"点・長さ"+(pl.segs?pl.segs.length:0)+"</span>").join("")
     + ((arState.wins&&arState.wins.length)? "<div style='margin-top:6px'>"+arState.wins.map(w=>"🏆 "+w.name+"："+w.wins+"勝").join("　")+"</div>" : "");
 }
 function arDrawFrame(){
   const cv=$("arCanvas"); if(!cv||!arState) return;
-  const ctx=cv.getContext("2d"); const cell=10;
-  const k=Math.min(1,(performance.now()-arStateAt)/150);
-  const prevMap={}; if(arPrev) (arPrev.players||[]).forEach(p=>{ prevMap[p.name]=p.body; });
-  ctx.fillStyle="#0d1220"; ctx.fillRect(0,0,320,240);
+  const ctx=cv.getContext("2d");
+  const k=Math.min(1,(performance.now()-arStateAt)/100);
+  const prevMap={}; if(arPrev) (arPrev.players||[]).forEach(p=>{ prevMap[p.name]=p.segs; });
+  ctx.fillStyle="#0d1220"; ctx.fillRect(0,0,640,480);
   ctx.strokeStyle="rgba(255,255,255,0.04)";
-  for(let i=1;i<32;i++){ ctx.beginPath(); ctx.moveTo(i*cell,0); ctx.lineTo(i*cell,240); ctx.stroke(); }
-  for(let i=1;i<24;i++){ ctx.beginPath(); ctx.moveTo(0,i*cell); ctx.lineTo(320,i*cell); ctx.stroke(); }
-  ctx.strokeStyle="#e03131"; ctx.lineWidth=2; ctx.strokeRect(1,1,318,238); ctx.lineWidth=1;
-  ctx.fillStyle="#ffd43b";
-  (arState.orbs||[]).forEach(o=>{ ctx.beginPath(); ctx.arc(o[0]*cell+5, o[1]*cell+5, 3, 0, Math.PI*2); ctx.fill(); });
+  for(let i=1;i<16;i++){ ctx.beginPath(); ctx.moveTo(i*40,0); ctx.lineTo(i*40,480); ctx.stroke(); }
+  for(let i=1;i<12;i++){ ctx.beginPath(); ctx.moveTo(0,i*40); ctx.lineTo(640,i*40); ctx.stroke(); }
+  ctx.strokeStyle="#e03131"; ctx.lineWidth=3; ctx.strokeRect(2,2,636,476); ctx.lineWidth=1;
+  (arState.orbs||[]).forEach(o=>{
+    ctx.beginPath(); ctx.fillStyle="#ffd43b"; ctx.arc(o[0], o[1], 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.fillStyle="#fff3bf"; ctx.arc(o[0], o[1], 2, 0, Math.PI*2); ctx.fill();
+  });
   (arState.players||[]).forEach(pl=>{
-    if(pl.respawn || !pl.body || !pl.body.length) return;
+    if(pl.respawn || !pl.segs || !pl.segs.length) return;
     const pb=prevMap[pl.name];
-    const pts=pl.body.map((s,i)=>{
+    const pts=pl.segs.map((s,i)=>{
       let x=s[0], y=s[1];
-      if(pb && pb[i]){ const dx=s[0]-pb[i][0], dy=s[1]-pb[i][1]; if(Math.abs(dx)<=1 && Math.abs(dy)<=1){ x=pb[i][0]+dx*k; y=pb[i][1]+dy*k; } }
-      return [x*cell+5, y*cell+5];
+      if(pb && pb[i]){ const dx=s[0]-pb[i][0], dy=s[1]-pb[i][1]; if(Math.abs(dx)<=14 && Math.abs(dy)<=14){ x=pb[i][0]+dx*k; y=pb[i][1]+dy*k; } }
+      return [x,y];
     });
     const isMe = O && pl.name===O.name;
     for(let i=pts.length-1;i>=0;i--){
       ctx.beginPath(); ctx.fillStyle=pl.color;
-      ctx.arc(pts[i][0], pts[i][1], i===0?5:4.2, 0, Math.PI*2); ctx.fill();
-      if(isMe){ ctx.strokeStyle="rgba(255,255,255,0.85)"; ctx.lineWidth=1.2; ctx.stroke(); ctx.lineWidth=1; }
+      ctx.arc(pts[i][0], pts[i][1], i===0?8.5:7, 0, Math.PI*2); ctx.fill();
+      if(isMe){ ctx.strokeStyle="rgba(255,255,255,0.85)"; ctx.lineWidth=1.6; ctx.stroke(); ctx.lineWidth=1; }
     }
-    ctx.fillStyle="#fff"; ctx.font="bold 9px sans-serif"; ctx.textAlign="center";
-    ctx.fillText(pl.name, pts[0][0], Math.max(8, pts[0][1]-8));
+    ctx.fillStyle="#fff"; ctx.font="bold 15px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(pl.name, pts[0][0], Math.max(14, pts[0][1]-14));
     if(isMe){
-      ctx.fillStyle="#ffe066"; ctx.font="bold 11px sans-serif";
-      ctx.fillText("▼YOU", pts[0][0], Math.max(8, pts[0][1]-18));
-      ctx.beginPath(); ctx.strokeStyle="#ffe066"; ctx.lineWidth=2;
-      ctx.arc(pts[0][0], pts[0][1], 8.5, 0, Math.PI*2); ctx.stroke(); ctx.lineWidth=1;
+      ctx.fillStyle="#ffe066"; ctx.font="bold 19px sans-serif";
+      ctx.fillText("▼YOU", pts[0][0], Math.max(14, pts[0][1]-30));
+      ctx.beginPath(); ctx.strokeStyle="#ffe066"; ctx.lineWidth=3;
+      ctx.arc(pts[0][0], pts[0][1], 14, 0, Math.PI*2); ctx.stroke(); ctx.lineWidth=1;
     }
     ctx.textAlign="left";
   });
+  if(arJoy){
+    ctx.beginPath(); ctx.strokeStyle="rgba(255,255,255,0.5)"; ctx.lineWidth=2;
+    ctx.arc(arJoy.sx, arJoy.sy, 34, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.fillStyle="rgba(255,255,255,0.55)";
+    ctx.arc(arJoy.cx, arJoy.cy, 14, 0, Math.PI*2); ctx.fill(); ctx.lineWidth=1;
+  }
   if(arState.phase==="ended"){
-    ctx.fillStyle="rgba(0,0,0,0.65)"; ctx.fillRect(0,0,320,240);
-    ctx.fillStyle="#fff"; ctx.font="bold 18px sans-serif"; ctx.textAlign="center";
-    ctx.fillText(arState.winnerMsg||"終了", 160, 115);
-    ctx.font="13px sans-serif"; ctx.fillText("まもなく次の試合が始まります", 160, 140); ctx.textAlign="left";
+    ctx.fillStyle="rgba(0,0,0,0.65)"; ctx.fillRect(0,0,640,480);
+    ctx.fillStyle="#fff"; ctx.font="bold 34px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(arState.winnerMsg||"終了", 320, 230);
+    ctx.font="22px sans-serif"; ctx.fillText("まもなく次の試合が始まります", 320, 268); ctx.textAlign="left";
   }
   if(arState.phase!=="ended") $("arInfo").textContent="⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人";
 }
@@ -1107,13 +1119,14 @@ document.addEventListener("keydown",e=>{
 });
 (function(){
   const cv=$("arCanvas"); if(!cv) return;
-  let sx=0, sy=0;
-  cv.addEventListener("touchstart",e=>{ const t=e.changedTouches[0]; sx=t.clientX; sy=t.clientY; },{passive:true});
-  cv.addEventListener("touchend",e=>{
-    const t=e.changedTouches[0]; const dx=t.clientX-sx, dy=t.clientY-sy;
-    if(Math.abs(dx)<16&&Math.abs(dy)<16) return;
-    arSetDir(Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"));
-  },{passive:true});
+  const pos=e=>{ const r=cv.getBoundingClientRect(); return [ (e.clientX-r.left)/r.width*640, (e.clientY-r.top)/r.height*480 ]; };
+  cv.addEventListener("pointerdown",e=>{ const [x,y]=pos(e); arJoy={sx:x, sy:y, cx:x, cy:y}; try{ cv.setPointerCapture(e.pointerId); }catch(err){} e.preventDefault(); },{passive:false});
+  cv.addEventListener("pointermove",e=>{ if(!arJoy) return; const [x,y]=pos(e); arJoy.cx=x; arJoy.cy=y;
+    const dx=x-arJoy.sx, dy=y-arJoy.sy;
+    if(Math.hypot(dx,dy)>14) arSendAngle(Math.atan2(dy,dx));
+  });
+  const end=()=>{ arJoy=null; };
+  cv.addEventListener("pointerup",end); cv.addEventListener("pointercancel",end);
 })();
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
 let ogRoleHidden=false, ogPendingVote=null, ogPendingAct=null;
