@@ -926,7 +926,10 @@ let searchDeb=null;
 $("onSearchQ").addEventListener("input",()=>{ clearTimeout(searchDeb); searchDeb=setTimeout(loadRooms,400); });
 function saveSession(){ try{ if(O) localStorage.setItem("jinrou-session", JSON.stringify(O)); }catch(e){} }
 function clearSession(){ try{ localStorage.removeItem("jinrou-session"); }catch(e){} }
-function startOnlinePolling(){ saveSession(); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
+function startOnlinePolling(){ if(O && !O.name) O.name=$("onName").value.trim(); saveSession(); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
+// 名前を保存して次回自動入力する
+try{ const sn=localStorage.getItem("jinrou-name"); if(sn && !$("onName").value) $("onName").value=sn; }catch(e){}
+$("onName").addEventListener("input",()=>{ try{ localStorage.setItem("jinrou-name", $("onName").value.trim()); }catch(e){} });
 // 落ちた時の復帰：保存済みセッションがあれば復帰カードを出す
 (function(){
   let saved=null;
@@ -1067,7 +1070,7 @@ function renderOnline(v){
   if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
   if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
   if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
-  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップ）。<b>投票の操作をしなかった人は、翌朝に孤独死します。</b>":(v.myVote===-1?"あなたは無投票（棄権）しました。":(v.waiting||"投票済みです。")))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
+  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップ）。<b>投票の操作をしなかった人は、翌朝に孤独死します（投票がスキップされた日は除く）。</b>":(v.myVote===-1?"あなたは無投票（棄権）しました。":(v.waiting||"投票済みです。")))+"</p>"+(v.voteLeft!==null&&v.voteLeft!==undefined?"<p class='muted' style='margin-top:4px'>⏱️ あと "+v.voteLeft+" 秒で投票が締め切られます（タイマー制）</p>":"")+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
   if(v.phase==="voteResult") msg="<p>"+v.voteDetail+"</p><p style='font-size:17px;margin-top:6px'>"+v.voteMsg+"</p>";
   if(v.phase==="end") msg="<p style='font-size:19px'><b>"+(({village:"🎉 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",fox:"🦊 妖狐陣営の勝利！",teruteru:"🌤️ てるてる坊主の単独勝利！",god:"🌟 神様の単独勝利！",lover:"💘 恋人ペアの勝利！"})[v.winner]||"ゲーム終了")+"</b></p><p>"+v.endReason+"</p>"+(v.allRoles?"<table>"+v.allRoles.map(r=>"<tr><td>"+r.name+"</td><td>"+r.role+"</td><td>"+(r.alive?"生存":"死亡")+"</td></tr>").join("")+"</table>":"");
   if(!v.myAlive && v.phase!=="lobby" && v.phase!=="end") msg+="<p class='muted'>あなたは死亡しています。終わるまで見守ってください。</p>";
@@ -1172,7 +1175,7 @@ function renderOnline(v){
   else if(v.phase==="night") now="🌙 夜です"+(v.nightLeft!==null&&v.nightLeft!==undefined?"。あと "+v.nightLeft+" 秒で朝になります":"")+(v.action?"。あなたの行動を選んでください":"");
   else if(v.phase==="morning") now = v.isHost ? "👉 朝の結果を確認したら「議論を始める」を押してください" : "⏳ ホストが議論を始めるのを待っています";
   else if(v.phase==="discussion") now="🗣️ 通話や対面で議論してください"+(v.isHost?"。話し終わったら「投票を始める」を押してください":"");
-  else if(v.phase==="voting") now="⏳ "+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"さんの投票を待っています" : "集計中です");
+  else if(v.phase==="voting") now="🗳️ 投票中"+(v.voteLeft!==null&&v.voteLeft!==undefined?"。あと "+v.voteLeft+" 秒で締め切り":"")+(v.action?"。投票先を選んでください":"");
   else if(v.phase==="voteResult") now = v.isHost ? "👉 結果を確認したら「次の夜へ進む」を押してください" : "⏳ ホストが次へ進めるのを待っています";
   else if(v.phase==="hunterShot") now="🏹 ハンターが道連れを選んでいます";
   else if(v.phase==="end") now="🏁 ゲーム終了です";
