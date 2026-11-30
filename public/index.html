@@ -176,11 +176,15 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <div id="ogNow" style="margin-top:10px;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:17px;font-weight:700;line-height:1.5"></div>
   </div>
   <div class="card" id="ogRoleCard">
+    <button class="sub" id="ogRoleHide" style="margin-bottom:8px">🙈 役職を隠す</button>
+    <div id="ogRoleBody">
     <div class="role-icon" id="ogRoleIcon">❓</div>
     <div class="role-name" id="ogRoleName">まだ役職はありません</div>
     <div class="team" id="ogRoleTeam"></div>
     <p id="ogRoleDesc" class="muted" style="margin-top:6px"></p>
     <p id="ogRoleExtra" style="margin-top:8px"></p>
+    </div>
+    <p id="ogRoleHiddenNote" class="muted hidden" style="margin-top:6px">🙈 役職を隠しています（のぞき見防止）</p>
   </div>
   <div class="card hidden" id="ogConfigCard">
     <h3>役職構成（ホストが選べます）</h3>
@@ -1032,6 +1036,13 @@ document.addEventListener("keydown",e=>{
   },{passive:true});
 })();
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
+let ogRoleHidden=false, ogPendingVote=null;
+$("ogRoleHide").onclick=()=>{ ogRoleHidden=!ogRoleHidden; applyRoleHidden(); };
+function applyRoleHidden(){
+  $("ogRoleBody").style.display=ogRoleHidden?"none":"";
+  $("ogRoleHiddenNote").classList.toggle("hidden", !ogRoleHidden);
+  $("ogRoleHide").textContent=ogRoleHidden?"👀 役職を表示する":"🙈 役職を隠す";
+}
 function renderOnline(v){
   $("ogRoom").textContent=v.room;
   const phaseLabel={lobby:"ロビー：参加者を待っています",night:v.day+"日目の夜",morning:v.day+"日目の朝",discussion:v.day+"日目の議論",voting:v.day+"日目の投票",voteResult:v.day+"日目の投票結果",hunterShot:"ハンターの道連れ",end:"ゲーム終了"};
@@ -1052,7 +1063,7 @@ function renderOnline(v){
   // messages
   let msg="";
   if(v.phase==="lobby") msg="<p><b>やること：</b>① この部屋コードを友達に教える → ② 全員が入ったらホストが「ゲーム開始」を押す → ③ 役職が配られます。</p><p style='margin-top:6px'>現在の参加者：<b>"+v.players.length+"人</b>"+(v.players.length<4?"（開始には4人以上必要。あと"+(4-v.players.length)+"人）":"（開始できます）")+"</p><p class='muted' style='margin-top:6px'>ハウスルール：初日の夜は占いだけ（ランダム白）です。</p>";
-  if(v.phase==="night") msg="<p>夜です。"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":(v.waitInfo||"他の人の行動を待っています…"))+"</p>"+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ 夜に行動する役職："+v.waitingFor.join("、")+"（誰が生きているか分からないよう、夜の間は全役職を表示します）</p>":"");
+  if(v.phase==="night") msg="<p>夜です。"+(v.nightLeft!==null&&v.nightLeft!==undefined?"あと <b>"+v.nightLeft+"秒</b> で朝になります（夜はタイマー制です）。":"")+"</p><p style='margin-top:4px'>"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":(v.waitInfo||"あなたに夜の行動はありません。朝まで待ってください。"))+"</p>";
   if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
   if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
   if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
@@ -1062,23 +1073,41 @@ function renderOnline(v){
   if(!v.myAlive && v.phase!=="lobby" && v.phase!=="end") msg+="<p class='muted'>あなたは死亡しています。終わるまで見守ってください。</p>";
   $("ogMsg").innerHTML=msg;
   // actions
+  if(!v.action || v.action.type!=="vote") ogPendingVote=null;
   const box=$("ogActions"); box.innerHTML="";
   if(v.action){
     v.action.targets.forEach(t=>{
-      const b=document.createElement("button"); b.className="pick"; b.textContent=t.name;
-      b.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
-        try{ const nv=await post(v.action.type==="vote"?"/api/vote":(v.action.type==="dictator"?"/api/dictate":(v.action.type==="hunter"?"/api/hunter":"/api/night")),{room:v.room,pid:O.pid,token:O.token,target:t.id}); renderOnline(nv); }
-        catch(e){ alert(e.message); refreshOnline(); } };
+      const b=document.createElement("button"); b.className="pick"+(v.action.type==="vote"&&ogPendingVote&&ogPendingVote.id===t.id?" sel":""); b.textContent=t.name;
+      if(v.action.type==="vote"){
+        b.onclick=()=>{ ogPendingVote={id:t.id, name:t.name}; renderOnline(v); };
+      } else {
+        b.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
+          try{ const nv=await post(v.action.type==="dictator"?"/api/dictate":(v.action.type==="hunter"?"/api/hunter":"/api/night"),{room:v.room,pid:O.pid,token:O.token,target:t.id}); renderOnline(nv); }
+          catch(e){ alert(e.message); refreshOnline(); } };
+      }
       box.appendChild(b);
     });
     const h=document.createElement("h3"); h.textContent=v.action.title; box.prepend(h);
   }
   if(v.action&&v.action.type==="vote"){
-    const ab=document.createElement("button"); ab.className="sub"; ab.textContent="無投票（棄権）";
-    ab.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
-      try{ const nv=await post("/api/vote",{room:v.room,pid:O.pid,token:O.token,target:-1}); renderOnline(nv); }
-      catch(e){ alert(e.message); refreshOnline(); } };
+    const ab=document.createElement("button"); ab.className="sub"+(ogPendingVote&&ogPendingVote.id===-1?" sel":""); ab.textContent="無投票（棄権）";
+    ab.onclick=()=>{ ogPendingVote={id:-1, name:"無投票（棄権）"}; renderOnline(v); };
     box.appendChild(ab);
+    if(ogPendingVote){
+      const cf=document.createElement("div");
+      cf.style.cssText="margin-top:10px;padding:10px;border:2px solid var(--accent);border-radius:10px";
+      const qt=document.createElement("p"); qt.style.fontWeight="700";
+      qt.textContent = ogPendingVote.id===-1 ? "無投票（棄権）で確定しますか？" : (ogPendingVote.name+" さんに投票しますか？");
+      cf.appendChild(qt);
+      const ok=document.createElement("button"); ok.textContent="✔ この内容で投票する";
+      ok.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
+        try{ const nv=await post("/api/vote",{room:v.room,pid:O.pid,token:O.token,target:ogPendingVote.id}); ogPendingVote=null; renderOnline(nv); }
+        catch(e){ alert(e.message); ogPendingVote=null; refreshOnline(); } };
+      const cancel=document.createElement("button"); cancel.className="sub"; cancel.textContent="選び直す";
+      cancel.onclick=()=>{ ogPendingVote=null; renderOnline(v); };
+      cf.appendChild(ok); cf.appendChild(cancel);
+      box.appendChild(cf);
+    }
   }
   if(v.phase==="end"){
     if(v.isHost){
@@ -1140,7 +1169,7 @@ function renderOnline(v){
   if(v.phase==="lobby") now = v.isHost ? "👉 全員そろったら下の「ゲーム開始」を押してください" : "👉 ホストがゲームを始めるのを待っています";
   else if(!v.myAlive && v.phase!=="end") now="💀 あなたは死亡しています。下の霊界バトルで死者同士戦えます";
   else if(v.action) now="👉 あなたの番です！下のボタンから選んでください";
-  else if(v.phase==="night") now="⏳ 夜です。"+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"が行動中です" : "他の人の行動を待っています");
+  else if(v.phase==="night") now="🌙 夜です"+(v.nightLeft!==null&&v.nightLeft!==undefined?"。あと "+v.nightLeft+" 秒で朝になります":"")+(v.action?"。あなたの行動を選んでください":"");
   else if(v.phase==="morning") now = v.isHost ? "👉 朝の結果を確認したら「議論を始める」を押してください" : "⏳ ホストが議論を始めるのを待っています";
   else if(v.phase==="discussion") now="🗣️ 通話や対面で議論してください"+(v.isHost?"。話し終わったら「投票を始める」を押してください":"");
   else if(v.phase==="voting") now="⏳ "+(v.waitingFor&&v.waitingFor.length? v.waitingFor.join("、")+"さんの投票を待っています" : "集計中です");
