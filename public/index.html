@@ -174,6 +174,10 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <div style="font-size:34px;font-weight:800;letter-spacing:.2em" id="ogRoom"></div>
     <p class="muted" id="ogPhase"></p>
     <div id="ogNow" style="margin-top:10px;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:17px;font-weight:700;line-height:1.5"></div>
+    <div id="ogTimer" class="hidden" style="text-align:center;margin:10px 0">
+      <div id="ogTimerText" style="font-size:26px;font-weight:800">⏳ 60秒</div>
+      <div style="height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px"><div id="ogTimerBar" style="height:100%;width:100%;background:var(--accent);transition:width .3s linear"></div></div>
+    </div>
   </div>
   <div class="card" id="ogRoleCard">
     <button class="sub" id="ogRoleHide" style="margin-bottom:8px">🙈 役職を隠す</button>
@@ -1048,7 +1052,20 @@ function applyRoleHidden(){
   $("ogRoleHiddenNote").classList.toggle("hidden", !ogRoleHidden);
   $("ogRoleHide").textContent=ogRoleHidden?"👀 役職を表示する":"🙈 役職を隠す";
 }
+setInterval(()=>{
+  const el=$("ogTimer"); if(!el) return;
+  if(!window._ogTimer){ el.classList.add("hidden"); return; }
+  const left=Math.max(0, Math.ceil((window._ogTimer-Date.now())/1000));
+  el.classList.remove("hidden");
+  $("ogTimerText").textContent=window._ogTimerLabel+" 残り "+left+"秒";
+  $("ogTimerText").style.color = left<=10 ? "var(--danger)" : "";
+  $("ogTimerBar").style.width=(left/60*100)+"%";
+  $("ogTimerBar").style.background = left<=10 ? "var(--danger)" : "var(--accent)";
+},500);
 function renderOnline(v){
+  if(v.phase==="night"&&v.nightEndsAt){ window._ogTimer=v.nightEndsAt; window._ogTimerLabel="🌙 夜の行動"; }
+  else if(v.phase==="voting"&&v.voteEndsAt){ window._ogTimer=v.voteEndsAt; window._ogTimerLabel="🗳️ 投票"; }
+  else window._ogTimer=null;
   $("ogRoom").textContent=v.room;
   const phaseLabel={lobby:"ロビー：参加者を待っています",night:v.day+"日目の夜",morning:v.day+"日目の朝",discussion:v.day+"日目の議論",voting:v.day+"日目の投票",voteResult:v.day+"日目の投票結果",hunterShot:"ハンターの道連れ",end:"ゲーム終了"};
   $("ogPhase").textContent=phaseLabel[v.phase]||v.phase;
