@@ -211,25 +211,32 @@ export class RoomDO {
   arenaInit(){
     if(this.arena) return this.arena;
     const wins=(this.data && this.data.afterWins) || {};
-    this.arena={ players:{}, orbs:[], ticksLeft:600, phase:"playing", endTicks:0, winnerMsg:"", wins:Object.assign({}, wins), tick:0, W:32, H:24 };
-    for(let i=0;i<25;i++) this.arenaSpawnOrb();
+    this.arena={ players:{}, orbs:[], ticksLeft:900, phase:"playing", endTicks:0, winnerMsg:"", wins:Object.assign({}, wins), tick:0, W:640, H:480 };
+    for(let i=0;i<30;i++) this.arenaSpawnOrb();
     return this.arena;
   }
   arenaSpawnOrb(){
     const a=this.arena; if(!a) return;
-    let x,y,tries=0;
-    do{ x=Math.floor(Math.random()*a.W); y=Math.floor(Math.random()*a.H); tries++; }
-    while(tries<50 && (a.orbs.some(o=>o[0]===x&&o[1]===y) || Object.values(a.players).some(p=>p.body && p.body.some(s=>s[0]===x&&s[1]===y))));
-    a.orbs.push([x,y]);
+    a.orbs.push([Math.floor(Math.random()*a.W), Math.floor(Math.random()*a.H)]);
   }
   arenaSpawnPoint(idx){
-    const pts=[[2,2,1],[29,2,-1],[2,21,1],[29,21,-1],[16,2,1],[16,21,-1],[2,12,1],[29,12,-1]];
+    const pts=[[60,60,0.6],[580,60,Math.PI-0.6],[60,420,Math.PI+2.6],[580,420,Math.PI+0.6],[320,50,Math.PI/2],[320,430,-Math.PI/2],[60,240,0],[580,240,Math.PI]];
     return pts[idx%pts.length];
   }
   arenaMakeSnake(name, color, idx){
     const sp=this.arenaSpawnPoint(idx);
-    const body=[]; for(let i=0;i<5;i++) body.push([sp[0]-sp[2]*i, sp[1]]);
-    return { body, dir:[sp[2],0], nextDir:[sp[2],0], score:0, name, color, respawn:0 };
+    return { x:sp[0], y:sp[1], angle:sp[2], targetAngle:sp[2], trail:[[sp[0],sp[1]]], seg:5, segs:[[sp[0],sp[1]]], score:0, name, color, respawn:0 };
+  }
+  arenaSegments(p){
+    const pts=[[p.x,p.y]]; let acc=0;
+    for(let i=1;i<p.trail.length && pts.length<p.seg;i++){
+      const dx=p.trail[i][0]-p.trail[i-1][0], dy=p.trail[i][1]-p.trail[i-1][1];
+      const d=Math.hypot(dx,dy); if(d===0) continue;
+      acc+=d;
+      if(acc>=8){ pts.push([p.trail[i][0], p.trail[i][1]]); acc=0; }
+    }
+    while(pts.length<p.seg) pts.push(pts[pts.length-1]);
+    return pts;
   }
   arenaAddPlayer(p){
     const a=this.arenaInit();
@@ -240,15 +247,15 @@ export class RoomDO {
   }
   arenaKill(pl){
     const a=this.arena;
-    pl.body.forEach(s=>{ a.orbs.push([s[0],s[1]]); });
-    while(a.orbs.length>90) a.orbs.splice(Math.floor(Math.random()*a.orbs.length),1);
-    pl.respawn=7; pl.body=[];
+    (pl.segs||[]).forEach(s=>{ a.orbs.push([Math.round(s[0]),Math.round(s[1])]); });
+    while(a.orbs.length>120) a.orbs.splice(Math.floor(Math.random()*a.orbs.length),1);
+    pl.respawn=10; pl.segs=[];
   }
   arenaBroadcast(){
     const a=this.arena; if(!a) return;
     const msg=JSON.stringify({type:"arena",
-      players:Object.values(a.players).map(p=>({name:p.name, body:p.body, score:p.score, color:p.color, respawn:p.respawn>0})),
-      orbs:a.orbs, timeLeft:Math.ceil(a.ticksLeft/(1000/150)), phase:a.phase, winnerMsg:a.winnerMsg,
+      players:Object.values(a.players).map(p=>({name:p.name, segs:(p.segs||[]).map(s=>[Math.round(s[0]),Math.round(s[1])]), score:p.score, color:p.color, respawn:p.respawn>0})),
+      orbs:a.orbs, timeLeft:Math.ceil(a.ticksLeft/10), phase:a.phase, winnerMsg:a.winnerMsg,
       wins:Object.entries(a.wins).map(([id,n])=>({name:(this.data.players.find(p=>p.id===Number(id))||{}).name||"?", wins:n})).sort((x,y)=>y.wins-x.wins)
     });
     for(const ws of this.state.getWebSockets()){ try{ ws.send(msg); }catch(e){} }
@@ -262,28 +269,40 @@ export class RoomDO {
       a.ticksLeft--;
       const ps=Object.values(a.players);
       for(const p of ps){
-        if(p.respawn>0){ p.respawn--; if(p.respawn===0){ const idx=Object.keys(a.players).findIndex(k=>a.players[k]===p); const s=this.arenaMakeSnake(p.name, p.color, idx); p.body=s.body; p.dir=s.dir; p.nextDir=s.nextDir; } continue; }
-        if(!(p.nextDir[0]===-p.dir[0] && p.nextDir[1]===-p.dir[1])) p.dir=p.nextDir;
-        const head=[p.body[0][0]+p.dir[0], p.body[0][1]+p.dir[1]];
-        if(head[0]<0||head[0]>=a.W||head[1]<0||head[1]>=a.H){ this.arenaKill(p); continue; }
-        const oi=a.orbs.findIndex(o=>o[0]===head[0]&&o[1]===head[1]);
-        p.body.unshift(head);
-        if(oi>=0){ a.orbs.splice(oi,1); p.score++; this.arenaSpawnOrb(); }
-        else p.body.pop();
+        if(p.respawn>0){ p.respawn--; if(p.respawn===0){ const idx=Object.keys(a.players).findIndex(k=>a.players[k]===p); const s=this.arenaMakeSnake(p.name, p.color, idx); p.x=s.x; p.y=s.y; p.angle=s.angle; p.targetAngle=s.targetAngle; p.trail=s.trail; p.seg=5; p.segs=s.segs; } continue; }
+        let diff=p.targetAngle-p.angle;
+        while(diff>Math.PI) diff-=2*Math.PI; while(diff<-Math.PI) diff+=2*Math.PI;
+        const maxTurn=3.4*0.1;
+        p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+        p.x += Math.cos(p.angle)*6.2; p.y += Math.sin(p.angle)*6.2;
+        if(p.x<4||p.x>=a.W-4||p.y<4||p.y>=a.H-4){ this.arenaKill(p); continue; }
+        const last=p.trail[0];
+        if(Math.hypot(p.x-last[0], p.y-last[1])>=3){ p.trail.unshift([p.x,p.y]); if(p.trail.length>140) p.trail.length=140; }
+        else p.trail[0]=[p.x,p.y];
+        const oi=a.orbs.findIndex(o=>Math.hypot(o[0]-p.x,o[1]-p.y)<13);
+        if(oi>=0){ a.orbs.splice(oi,1); p.score++; if(p.seg<80) p.seg++; this.arenaSpawnOrb(); }
       }
-      const alive=ps.filter(p=>p.respawn<=0 && p.body.length);
+      for(const p of ps) if(p.respawn<=0) p.segs=this.arenaSegments(p);
       const dead=new Set();
-      for(const p of alive){
-        const hd=p.body[0];
-        for(const q of alive){
-          const segs = q===p ? q.body.slice(1) : q.body;
-          if(segs.some(s=>s[0]===hd[0]&&s[1]===hd[1])){ dead.add(p); break; }
+      for(const p of ps){
+        if(p.respawn>0) continue;
+        for(const q of ps){
+          if(p===q || q.respawn>0) continue;
+          if((q.segs||[]).some(s=>Math.hypot(s[0]-p.x, s[1]-p.y)<9)){ dead.add(p); break; }
         }
+        if(!dead.has(p)){
+          const segs=p.segs||[];
+          for(let i=5;i<segs.length;i++){ if(Math.hypot(segs[i][0]-p.x, segs[i][1]-p.y)<9){ dead.add(p); break; } }
+        }
+      }
+      for(let i=0;i<ps.length;i++) for(let j=i+1;j<ps.length;j++){
+        const A=ps[i], Bp=ps[j];
+        if(A.respawn<=0 && Bp.respawn<=0 && Math.hypot(A.x-Bp.x, A.y-Bp.y)<9){ dead.add(A); dead.add(Bp); }
       }
       dead.forEach(p=>this.arenaKill(p));
       if(a.ticksLeft<=0){
         const ranked=Object.entries(a.players).sort((x,y)=>y[1].score-x[1].score);
-        a.phase="ended"; a.endTicks=33;
+        a.phase="ended"; a.endTicks=50;
         if(ranked.length && ranked[0][1].score>0){
           const wid=Number(ranked[0][0]);
           a.wins[wid]=(a.wins[wid]||0)+1;
@@ -295,22 +314,20 @@ export class RoomDO {
       a.endTicks--;
       if(a.endTicks<=0){
         let i=0;
-        for(const id of Object.keys(a.players)){ const p=a.players[id]; const s=this.arenaMakeSnake(p.name, p.color, i++); p.body=s.body; p.dir=s.dir; p.nextDir=s.nextDir; p.score=0; p.respawn=0; }
-        a.ticksLeft=600; a.phase="playing"; a.winnerMsg="";
+        for(const id of Object.keys(a.players)){ const p=a.players[id]; const s=this.arenaMakeSnake(p.name, p.color, i++); p.x=s.x; p.y=s.y; p.angle=s.angle; p.targetAngle=s.targetAngle; p.trail=s.trail; p.seg=5; p.segs=s.segs; p.score=0; p.respawn=0; }
+        a.ticksLeft=900; a.phase="playing"; a.winnerMsg="";
       }
     }
     this.arenaBroadcast();
-    await this.state.storage.setAlarm(Date.now()+150);
+    await this.state.storage.setAlarm(Date.now()+100);
   }
   async webSocketMessage(ws, message){
     try{
       const m=JSON.parse(String(message));
       const pid=Number(this.state.getTags(ws)[0]);
       const a=this.arena; if(!a || !a.players[pid]) return;
-      if(m.type==="dir" && Array.isArray(m.dir)){
-        const p=a.players[pid];
-        const nd=[m.dir[0], m.dir[1]];
-        if(!(nd[0]===-p.dir[0] && nd[1]===-p.dir[1])) p.nextDir=nd;
+      if(m.type==="dir" && typeof m.angle==="number"){
+        a.players[pid].targetAngle=m.angle;
       }
     }catch(e){}
   }
