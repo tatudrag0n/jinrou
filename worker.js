@@ -3,17 +3,17 @@
 // Only game actions travel over the network: join, start, night actions, votes.
 // There is intentionally NO endpoint that accepts free-text messages.
 const ROLE_DEFS = {
-  wolf:{name:"人狼"}, madman:{name:"狂人"}, seer:{name:"占い師"},
+  wolf:{name:"人狼"}, madman:{name:"狂人"}, seer:{name:"占い師"}, sage:{name:"賢者"},
   knight:{name:"騎士"}, medium:{name:"霊媒師"}, villager:{name:"村人"},
   fox:{name:"妖狐"}, haitoku:{name:"背徳者"}, fanatic:{name:"狂信者"},
   nekomata:{name:"猫又"}, teruteru:{name:"てるてる坊主"},
   hunter:{name:"ハンター"}, twins:{name:"共有者"}, dictator:{name:"独裁者"},
   god:{name:"神様"}, lover:{name:"恋人"}
 };
-const ROLE_KEYS = ["wolf","seer","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
+const ROLE_KEYS = ["wolf","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 function defaultRoles(n){
   const wolves = n>=26?6:(n>=21?5:(n>=16?4:(n>=13?3:(n>=7?2:1))));
-  const cfg = {wolf:wolves, seer:1, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
+  const cfg = {wolf:wolves, seer:1, sage:0, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
   cfg.villager = n - (cfg.wolf+cfg.seer+cfg.knight+cfg.medium+cfg.madman);
   return cfg;
 }
@@ -68,6 +68,7 @@ export class RoomDO {
   }
   gone(p){ return !!p.left || (Date.now()-(p.lastSeen||0)>60000); } // 退出 or 60秒応答なし（ブラウザを閉じた等）
   recordSeer(seerId, entry){ const d=this.data; d.seerResults[seerId]=entry; d.seerHistory=d.seerHistory||{}; (d.seerHistory[seerId]=d.seerHistory[seerId]||[]).push(entry); }
+  recordSage(sageId, entry){ const d=this.data; d.sageResults=d.sageResults||{}; d.sageResults[sageId]=entry; d.sageHistory=d.sageHistory||{}; (d.sageHistory[sageId]=d.sageHistory[sageId]||[]).push(entry); }
   recordMedium(entry){ const d=this.data; d.mediumHistory=d.mediumHistory||{}; d.players.filter(p=>p.role==="medium").forEach(m=>{ (d.mediumHistory[m.id]=d.mediumHistory[m.id]||[]).push(entry); }); const med=d.players.find(p=>p.role==="medium"); if(med) d.mediumResult={forId:med.id, targetName:entry.targetName, isWolf:entry.isWolf, day:entry.day}; }
   nightComplete(){
     const d=this.data, n=d.night;
@@ -79,7 +80,9 @@ export class RoomDO {
     const knightDone = !knight || d.day===1 || n.knightActed || knightLegal===0 || this.gone(knight);
     const neko = d.players.find(p=>p.alive&&p.role==="nekomata"&&!p.nekoUsed);
     const nekoDone = d.day===1 || !neko || !d.players.some(p=>!p.alive) || n.nekoActed || this.gone(neko);
-    return wolfDone && seerDone && knightDone && nekoDone;
+    const sage = d.players.find(p=>p.alive&&p.role==="sage");
+    const sageDone = !sage || d.day===1 || n.sageActed || this.gone(sage);
+    return wolfDone && seerDone && knightDone && nekoDone && sageDone;
   }
   loverChain(deaths){
     const d=this.data;
@@ -330,6 +333,7 @@ export class RoomDO {
       if(me.role==="god"){ v.allRoles=d.players.map(p=>({name:p.name, role:ROLE_DEFS[p.role].name, alive:p.alive})); }
       if(d.seerResults && d.seerResults[me.id]) v.seerResult=d.seerResults[me.id];
       if(d.seerHistory && d.seerHistory[me.id]) v.seerHistory=d.seerHistory[me.id];
+      if(d.sageHistory && d.sageHistory[me.id]) v.sageHistory=d.sageHistory[me.id];
       if(d.mediumResult && d.mediumResult.forId===me.id && me.role==="medium") v.mediumResult=d.mediumResult;
       if(d.mediumHistory && d.mediumHistory[me.id] && me.role==="medium") v.mediumHistory=d.mediumHistory[me.id];
     }
@@ -360,6 +364,10 @@ export class RoomDO {
         } else if(me.role==="seer"){
           if(d.day===1){ v.acted=true; v.waitInfo="初日の占いはランダム白で、結果は自動で表示されています"; }
           else if(!n.seerActed) v.action={type:"seer", title:"🔮 占う人を選んでください", targets:this.alive().filter(p=>p.id!==me.id).map(p=>({id:p.id,name:p.name}))};
+          else v.acted=true;
+        } else if(me.role==="sage"){
+          if(d.day===1){ v.acted=true; v.waitInfo="初日の占いはランダム白で、結果は自動で表示されています"; }
+          else if(!n.sageActed) v.action={type:"sage", title:"🧙 占う人を選んでください（役職まで分かります）", targets:this.alive().filter(p=>p.id!==me.id).map(p=>({id:p.id,name:p.name}))};
           else v.acted=true;
         } else if(me.role==="knight"){
           if(d.day===1){ v.acted=true; v.waitInfo="初日は護衛できません（初日守りなしルール）"; }
@@ -404,7 +412,7 @@ export class RoomDO {
       const pid=0;
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
-        night:null, nightEndsAt:null, votes:{}, voteEndsAt:null, publicLog:["部屋が作られました"], seerResults:{}, seerHistory:{}, mediumResult:null, mediumHistory:{}, roleCfg:null,
+        night:null, nightEndsAt:null, votes:{}, voteEndsAt:null, publicLog:["部屋が作られました"], seerResults:{}, seerHistory:{}, sageResults:{}, sageHistory:{}, mediumResult:null, mediumHistory:{}, roleCfg:null,
         lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{} };
       await this.save();
       await this.syncRegistry();
@@ -491,7 +499,7 @@ export class RoomDO {
       shuffle(deck);
       this.data.players.forEach((p,i)=>{ p.role=deck[i]; p.alive=true; });
       this.data.day=1; this.data.phase="night";
-      this.data.night={kill:null, guard:null, seerActed:false, knightActed:false, nekoActed:false, revive:null, curseFox:null, firstWhite:null};
+      this.data.night={kill:null, guard:null, seerActed:false, sageActed:false, knightActed:false, nekoActed:false, revive:null, curseFox:null, firstWhite:null};
       this.data.night.firstWhite=this.pickFirstWhite();
       // 初日占いはランダム白を自動表示：開始時点で占い師へ結果を渡し、初日の夜はそのまま朝へ進める（ボタン操作なし）
       {
@@ -501,6 +509,16 @@ export class RoomDO {
           this.data.night.seerActed=true;
           this.recordSeer(seer.id, {targetName:fw.name, isWolf:false, day:1});
           if(fw.role==="fox") this.data.night.curseFox=fw.id;
+        }
+        const sage=this.data.players.find(p=>p.role==="sage");
+        if(sage){
+          const cand=this.data.players.filter(p=>p.id!==sage.id && p.role!=="wolf");
+          if(cand.length){
+            const tw=cand[Math.floor(Math.random()*cand.length)];
+            this.data.night.sageActed=true;
+            this.recordSage(sage.id, {targetName:tw.name, isWolf:false, roleName:null, day:1});
+            if(tw.role==="fox" && this.data.night.curseFox===null) this.data.night.curseFox=tw.id;
+          }
         }
         if(this.nightComplete()) await this.resolveNight();
       }
@@ -550,6 +568,11 @@ export class RoomDO {
         d.night.seerActed=true;
         this.recordSeer(me.id, {targetName:tp.name, isWolf:tp.role==="wolf", day:d.day});
         if(tp.role==="fox") d.night.curseFox=tp.id; // 妖狐は占われると呪殺される（占い師には「人狼ではない」と出る）
+      } else if(me.role==="sage"){
+        if(d.night.sageActed) return json({error:"占い済みです"},400);
+        d.night.sageActed=true;
+        this.recordSage(me.id, {targetName:tp.name, isWolf:tp.role==="wolf", role:tp.role, roleName:ROLE_DEFS[tp.role].name, day:d.day});
+        if(tp.role==="fox") d.night.curseFox=tp.id; // 賢者が妖狐を見ると呪殺される
       } else if(me.role==="nekomata"){
         if(me.nekoUsed || d.night.nekoActed) return json({error:"蘇生は使えません"},400);
         if(tp.alive) return json({error:"死んだ人だけ蘇生できます"},400);
@@ -619,7 +642,7 @@ export class RoomDO {
       d.matchNo=(d.matchNo||1)+1;
       d.phase="lobby"; d.day=0; d.night=null; d.nightEndsAt=null; d.votes={}; d.voteEndsAt=null;
       d.lastGuard=null; d.lastExecuted=null; d.morningMsg=""; d.voteMsg=""; d.voteDetail="";
-      d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.seerHistory={}; d.mediumResult=null; d.mediumHistory={}; d.noVote=[];
+      d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.seerHistory={}; d.sageResults={}; d.sageHistory={}; d.mediumResult=null; d.mediumHistory={}; d.noVote=[];
       d.publicLog=["第"+d.matchNo+"試合目のロビーです。同じメンバーと設定で続けられます。ホストが開始してください"];
       d.players.forEach(p=>{ p.alive=true; p.left=false; p.role=null; p.nekoUsed=false; p.dictUsed=false; p.lastSeen=Date.now(); });
       await this.save();
@@ -635,7 +658,7 @@ export class RoomDO {
       else if(d.phase==="night"){ await this.resolveNight(); }
       else if(d.phase==="hunterShot"){ await this.finishHunterShot(d.players[d.pendingHunter], -1); }
       else if(d.phase==="voteResult"){
-        d.day++; d.phase="night"; d.night={kill:null, guard:null, seerActed:false, knightActed:false, nekoActed:false, revive:null, curseFox:null}; d.voteMsg=""; d.voteDetail="";
+        d.day++; d.phase="night"; d.night={kill:null, guard:null, seerActed:false, sageActed:false, knightActed:false, nekoActed:false, revive:null, curseFox:null}; d.voteMsg=""; d.voteDetail="";
         d.nightEndsAt=Date.now()+60000; // 夜はタイマー制（60秒固定。全員の行動が終わっても時間まで進まない＝タイミング漏洩防止）
       } else return json({error:"今は進められません"},400);
       await this.save();
