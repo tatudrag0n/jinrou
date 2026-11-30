@@ -188,11 +188,11 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
       <div id="ogRoleBody" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
         <div id="ogRoleIcon" style="font-size:32px;line-height:1">❓</div>
         <div style="flex:1;min-width:0">
-          <div id="ogRoleName" style="font-size:19px;font-weight:800">まだ役職はありません</div>
+          <div id="ogRoleName" style="font-size:19px;font-weight:800;word-break:keep-all">まだ役職はありません</div>
           <div class="team" id="ogRoleTeam"></div>
         </div>
       </div>
-      <button class="sub" id="ogRoleHide" style="flex:none">🙈 隠す</button>
+      <button class="sub" id="ogRoleHide" style="flex:none;width:auto;margin-top:0;white-space:nowrap;padding:10px 14px">🙈 隠す</button>
     </div>
     <div id="ogRoleMore">
       <p id="ogRoleExtra" style="margin-top:8px"></p>
@@ -784,11 +784,11 @@ function startVoting(idx, votes){
   const v=voters[idx];
   passTo(v,"投票です。処刑したい人を選んでください。",()=>{
     const targets=alivePlayers().filter(x=>x.id!==v.id).map(x=>({id:x.id,name:x.name}));
-    pickAction("🗳️ 投票：処刑したい人","あなたの1票です。他の人には見せないでください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップされます）。",targets,(tid)=>{
-      if(tid===null){ votes[v.id]=-1; log(S.day+"日目投票："+v.name+" → 無投票（棄権）", true); }
+    pickAction("🗳️ 投票：処刑したい人","あなたの1票です。他の人には見せないでください。「投票スキップ」も選べます（投票スキップが過半数を超えると処刑はスキップされます）。",targets,(tid)=>{
+      if(tid===null){ votes[v.id]=-1; log(S.day+"日目投票："+v.name+" → 投票スキップ", true); }
       else { votes[v.id]=tid; log(S.day+"日目投票："+v.name+" → "+S.players[tid].name, true); }
       startVoting(idx+1,votes);
-    },{allowSkip:true, skipLabel:"無投票（棄権）"});
+    },{allowSkip:true, skipLabel:"投票スキップ"});
   },"🗳️");
 }
 function resolveVote(votes){
@@ -800,18 +800,18 @@ function resolveVote(votes){
   alivePlayers().forEach(p=>{ if(votes[p.id]===undefined) abstain++; });
   const totalCast=Object.values(count).reduce((a,c)=>a+c,0)+abstain;
   let detail=alivePlayers().map(p=>p.name+"："+(count[p.id]||0)+"票").join("、");
-  if(abstain>0) detail+="、無投票（棄権）："+abstain+"票";
+  if(abstain>0) detail+="、投票スキップ："+abstain+"票";
   if(abstain*2>totalCast){
-    log(S.day+"日目投票：無投票が過半数（"+abstain+"/"+totalCast+"票、"+detail+"）のため処刑なし");
-    showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px'><b>無投票が過半数（"+abstain+"／"+totalCast+"票）のため、今日は処刑されませんでした。</b></p>",()=>{
+    log(S.day+"日目投票：投票スキップが過半数（"+abstain+"/"+totalCast+"票、"+detail+"）のため処刑なし");
+    showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px'><b>投票スキップが過半数（"+abstain+"／"+totalCast+"票）のため、今日は処刑されませんでした。</b></p>",()=>{
       if(checkWin()) return;
       startNight();
     });
     return;
   }
   if(tops.length===0){
-    log(S.day+"日目投票：全員無投票（"+detail+"）のため処刑なし");
-    showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px'><b>全員が無投票のため、今日は処刑されませんでした。</b></p>",()=>{
+    log(S.day+"日目投票：全員投票スキップ（"+detail+"）のため処刑なし");
+    showGm("🗳️ 投票結果","<p>得票："+detail+"</p><p style='margin-top:8px'><b>全員が投票スキップのため、今日は処刑されませんでした。</b></p>",()=>{
       if(checkWin()) return;
       startNight();
     });
@@ -1173,12 +1173,13 @@ setInterval(()=>{
   el.classList.remove("hidden");
   $("ogTimerText").textContent=window._ogTimerLabel+" 残り "+left+"秒";
   $("ogTimerText").style.color = left<=10 ? "var(--danger)" : "";
-  $("ogTimerBar").style.width=(left/60*100)+"%";
+  $("ogTimerBar").style.width=Math.min(100,left/(window._ogTimerTotal||60)*100)+"%";
   $("ogTimerBar").style.background = left<=10 ? "var(--danger)" : "var(--accent)";
 },500);
 function renderOnline(v){
-  if(v.phase==="night"&&v.nightEndsAt){ window._ogTimer=v.nightEndsAt; window._ogTimerLabel="🌙 夜の行動"; }
-  else if(v.phase==="voting"&&v.voteEndsAt){ window._ogTimer=v.voteEndsAt; window._ogTimerLabel="🗳️ 投票"; }
+  if(v.phase==="night"&&v.nightEndsAt){ window._ogTimer=v.nightEndsAt; window._ogTimerLabel="🌙 夜の行動"; window._ogTimerTotal=30; }
+  else if(v.phase==="voting"&&v.voteEndsAt){ window._ogTimer=v.voteEndsAt; window._ogTimerLabel="🗳️ 投票"; window._ogTimerTotal=60; }
+  else if(v.phase==="hunterShot"&&v.shotEndsAt){ window._ogTimer=v.shotEndsAt; window._ogTimerLabel="🏹 道連れ選択"; window._ogTimerTotal=60; }
   else window._ogTimer=null;
   $("ogRoom").textContent=v.room;
   const phaseLabel={lobby:"ロビー：参加者を待っています",night:v.day+"日目の夜",morning:v.day+"日目の朝",discussion:v.day+"日目の議論",voting:v.day+"日目の投票",voteResult:v.day+"日目の投票結果",hunterShot:"ハンターの道連れ",end:"ゲーム終了"};
@@ -1206,7 +1207,7 @@ function renderOnline(v){
   if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
   if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
   if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
-  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「無投票（棄権）」も選べます（無投票が過半数を超えると処刑はスキップ）。<b>投票の操作をしなかった人は、翌朝に孤独死します（投票がスキップされた日は除く）。</b>":(v.myVote===-1?"あなたは無投票（棄権）しました。":(v.waiting||"投票済みです。")))+"</p>"+(v.voteLeft!==null&&v.voteLeft!==undefined?"<p class='muted' style='margin-top:4px'>⏱️ あと "+v.voteLeft+" 秒で投票が締め切られます（タイマー制）</p>":"")+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
+  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「投票スキップ」も選べます（投票スキップが過半数を超えると処刑はスキップ）。<b>投票の操作をしなかった人は、翌朝に孤独死します（投票がスキップされた日は除く）。</b>":(v.myVote===-1?"あなたは投票スキップしました。":(v.waiting||"投票済みです。")))+"</p>"+(v.voteLeft!==null&&v.voteLeft!==undefined?"<p class='muted' style='margin-top:4px'>⏱️ あと "+v.voteLeft+" 秒で投票が締め切られます（タイマー制）</p>":"")+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
   if(v.phase==="voteResult") msg="<p>"+v.voteDetail+"</p><p style='font-size:17px;margin-top:6px'>"+v.voteMsg+"</p>";
   if(v.phase==="end") msg="<p style='font-size:19px'><b>"+(({village:"🎉 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",fox:"🦊 妖狐陣営の勝利！",teruteru:"🌤️ てるてる坊主の単独勝利！",god:"🌟 神様の単独勝利！",lover:"💘 恋人ペアの勝利！"})[v.winner]||"ゲーム終了")+"</b></p><p>"+v.endReason+"</p>"+(v.allRoles?"<table>"+v.allRoles.map(r=>"<tr><td>"+r.name+"</td><td>"+r.role+"</td><td>"+(r.alive?"生存":"死亡")+"</td></tr>").join("")+"</table>":"");
   if(!v.myAlive && v.phase!=="lobby" && v.phase!=="end") msg+="<p class='muted'>あなたは死亡しています。終わるまで見守ってください。</p>";
@@ -1230,14 +1231,14 @@ function renderOnline(v){
     const h=document.createElement("h3"); h.textContent=v.action.title; box.prepend(h);
   }
   if(v.action&&v.action.type==="vote"){
-    const ab=document.createElement("button"); ab.className="sub"+(ogPendingVote&&ogPendingVote.id===-1?" sel":""); ab.textContent="無投票（棄権）";
-    ab.onclick=()=>{ ogPendingVote={id:-1, name:"無投票（棄権）"}; renderOnline(v); };
+    const ab=document.createElement("button"); ab.className="sub"+(ogPendingVote&&ogPendingVote.id===-1?" sel":""); ab.textContent="投票スキップ";
+    ab.onclick=()=>{ ogPendingVote={id:-1, name:"投票スキップ"}; renderOnline(v); };
     box.appendChild(ab);
     if(ogPendingVote){
       const cf=document.createElement("div");
       cf.style.cssText="margin-top:10px;padding:10px;border:2px solid var(--accent);border-radius:10px";
       const qt=document.createElement("p"); qt.style.fontWeight="700";
-      qt.textContent = ogPendingVote.id===-1 ? "無投票（棄権）で確定しますか？" : (ogPendingVote.name+" さんに投票しますか？");
+      qt.textContent = ogPendingVote.id===-1 ? "投票スキップで確定しますか？" : (ogPendingVote.name+" さんに投票しますか？");
       cf.appendChild(qt);
       const ok=document.createElement("button"); ok.textContent="✔ この内容で投票する";
       ok.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
@@ -1327,7 +1328,7 @@ function renderOnline(v){
   }
   $("ogStart").classList.toggle("hidden", !(v.isHost&&v.phase==="lobby"));
   $("ogAdvance").classList.toggle("hidden", !v.canAdvance);
-  $("ogAdvance").textContent = v.phase==="voting" ? "ホスト：投票を締め切る（未投票の人は棄権）" : (v.phase==="night" ? "ホスト：夜を進める（未行動の人は行動なしで確定）" : (v.phase==="hunterShot" ? "ホスト：道連れをスキップする" : (v.phase==="morning" ? "ホスト：議論を始める" : (v.phase==="discussion" ? "ホスト：投票を始める" : (v.phase==="voteResult" ? "ホスト：次の夜へ進む" : "ホスト：次へ進める")))));
+  $("ogAdvance").textContent = v.phase==="morning" ? "ホスト：議論を始める" : (v.phase==="discussion" ? "ホスト：投票を始める" : (v.phase==="voteResult" ? "ホスト：次の夜へ進む" : "ホスト：次へ進める"));
   // 「今やること」ボックス
   let now="";
   if(v.phase==="lobby") now = v.isHost ? "👉 全員そろったら下の「ゲーム開始」を押してください" : "👉 ホストがゲームを始めるのを待っています";
