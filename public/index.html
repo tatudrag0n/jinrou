@@ -93,6 +93,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <p class="muted">ハウスルール：初日の夜は占いだけ（ランダム白）です（襲撃なし・護衛なし）。</p>
     <p class="muted">初日の占いは「ランダム白」：占い師は自分で選べず、GMが人狼以外の1人をランダムに選んで結果を自動で伝えます。</p>
     <label style="display:block;line-height:2">昼の議論タイマー：<select id="optTimer"><option value="0">なし</option><option value="180">3分</option><option value="300" selected>5分</option><option value="600">10分</option></select></label>
+    <label style="display:block;line-height:2">騎士の連続ガード（同じ人を2晩連続で守る）：<select id="optKnightStreak"><option value="0" selected>できない（通常）</option><option value="1">できる</option></select></label>
   </div>
   <button id="btnStart">役職を配ってゲーム開始</button>
   <div class="warn">ローカルモードでは、他のプレイヤーの役職画面は絶対に見ないでください。オンラインモードでは各自の端末に自分の役職だけが表示されます。</div>
@@ -128,7 +129,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
       <tr><td>🔮 <b>占い師</b></td><td>夜に1人を占い、その人が人狼かどうか分かります。</td></tr>
       <tr><td>🧙 <b>賢者</b></td><td>夜に1人を占い、その人の役職そのものが分かります。妖狐を占うと呪殺します。初日の夜はランダム白のみ（役職は分かりません）。</td></tr>
       <tr><td>👻 <b>霊媒師</b></td><td>処刑された人が人狼だったかどうか分かります。</td></tr>
-      <tr><td>🛡️ <b>騎士</b></td><td>夜に1人を守り、その人が襲われても死にません。自分は守れず、同じ人は2晩連続で守れません。初日の夜は守れません。</td></tr>
+      <tr><td>🛡️ <b>騎士</b></td><td>夜に1人を守り、その人が襲われても死にません。自分は守れません。同じ人を2晩連続で守れるかは設定で選べます（初期設定は不可）。初日の夜は守れません。</td></tr>
       <tr><td>🐱 <b>猫又</b></td><td>ゲーム中1回だけ、死んだ人を生き返らせられます。</td></tr>
       <tr><td>🃏 <b>狂人</b></td><td>人狼陣営の人間。人狼を勝たせると勝ち。占いでは「人狼ではない」と出ます。</td></tr>
       <tr><td>👁️ <b>狂信者</b></td><td>人狼陣営。人狼が誰か分かります（人狼からは分かりません）。</td></tr>
@@ -335,7 +336,7 @@ const ROLES = {
   madman:  {name:"狂人", icon:"🃏", team:"wolf", teamLabel:"人狼陣営（人間扱い）", color:"var(--purple)", desc:"人狼陣営の勝利があなたの勝利です。ただし占いでは「村人」と出て、人狼からは仲間だと分かりません。村を混乱させましょう。襲撃で死にます。"},
   seer:    {name:"占い師", icon:"🔮", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"毎晩1人を占い、その人が「人狼」か「人狼ではない」か分かります。"},
   sage:    {name:"賢者", icon:"🧙", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"毎晩1人を占い、その人の役職そのものが分かります。妖狐を占うと呪殺します。初日の夜は占い師と同じくランダム白（役職は分かりません）。"},
-  knight:  {name:"騎士", icon:"🛡️", team:"village", teamLabel:"村人陣営", color:"var(--green)", desc:"毎晩1人を護衛し、その人がその晩襲撃されても死にません。自分自身は護衛できません。同じ人を2晩連続では護衛できません。"},
+  knight:  {name:"騎士", icon:"🛡️", team:"village", teamLabel:"村人陣営", color:"var(--green)", desc:"毎晩1人を護衛し、その人がその晩襲撃されても死にません。自分自身は護衛できません。同じ人を2晩連続で護衛できるかは設定で選べます（初期設定は不可）。"},
   medium:  {name:"霊媒師", icon:"👻", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"昼に処刑された人が「人狼」だったか「人狼ではなかった」か、夜に分かります。"},
   villager:{name:"村人", icon:"🧑‍🌾", team:"village", teamLabel:"村人陣営", color:"var(--accent)", desc:"特別な能力はありません。昼の議論と投票で人狼を見つけ出してください。"},
   fox:{name:"妖狐", icon:"🦊", team:"fox", teamLabel:"妖狐陣営", color:"#e8933e", desc:"第三陣営。人狼に襲撃されても死にませんが、占い師に占われると呪殺されます。ゲームが終わる時に生きていれば、村人・人狼どちらの決着でも妖狐陣営の単独勝利になります。占い・霊媒では「人狼ではない」と出ます。"},
@@ -472,7 +473,7 @@ $("btnStart").onclick=()=>{
   const total=ROLE_ORDER.reduce((a,k)=>a+roleCfg[k],0);
   if(total!==n) return;
   S=newState();
-  S.options={ firstNightGuard:false, seerFirstRandom:true, timer:parseInt($("optTimer").value,10) };
+  S.options={ firstNightGuard:false, seerFirstRandom:true, timer:parseInt($("optTimer").value,10), knightStreak:$("optKnightStreak").value==="1" };
   const names=[];
   for(let i=0;i<n;i++){ const v=($("name-"+i).value||"").replace(/[<>&"'`]/g,"").trim(); names.push(v||("プレイヤー"+(i+1))); }
   if(new Set(names).size!==names.length){ alert("名前が重複しています。名前を変えてください。"); return; }
@@ -621,8 +622,8 @@ function nightSteps(q, idx){
     },"🌙");
   } else if(step.type==="knight"){
     passTo(p,"夜の行動です。護衛する人を選んでください。",()=>{
-      let targets=alivePlayers().filter(x=>x.id!==p.id).map(x=>({id:x.id,name:x.name, sub:(S.lastGuardTarget===x.id?"前夜に護衛したため選べません":"")}));
-      pickAction("🛡️ 護衛する人を選んでください","選んだ人は今晩襲撃されても死にません。自分は選べません。同じ人を2晩連続では護衛できません。「対象を選ばない」を押すと今晩は誰も守りません。",targets.filter(t=>S.lastGuardTarget!==t.id),(tid)=>{
+      let targets=alivePlayers().filter(x=>x.id!==p.id).map(x=>({id:x.id,name:x.name, sub:(!S.options.knightStreak && S.lastGuardTarget===x.id?"前夜に護衛したため選べません":"")}));
+      pickAction("🛡️ 護衛する人を選んでください","選んだ人は今晩襲撃されても死にません。自分は選べません。"+(S.options.knightStreak?"この設定では同じ人を2晩連続で護衛できます。":"同じ人を2晩連続では護衛できません。")+"「対象を選ばない」を押すと今晩は誰も守りません。",targets.filter(t=>S.options.knightStreak || S.lastGuardTarget!==t.id),(tid)=>{
         if(tid===null){ S.night.guard=null; log(S.day+"日目夜：騎士は誰も護衛しなかった", true); nightSteps(q,idx+1); return; }
         S.night.guard=tid;
         log(S.day+"日目夜：騎士は "+S.players[tid].name+" を護衛", true);
@@ -924,7 +925,7 @@ function stopTimer(){ if(S&&S.timerId){ clearInterval(S.timerId); S.timerId=null
 // ===== Online mode (no chat) =====
 const ROLE_ICONS={wolf:"🐺",ookami:"🐺",madman:"🃏",seer:"🔮",sage:"🧙",knight:"🛡️",medium:"👻",villager:"🧑‍🌾",fox:"🦊",haitoku:"😈",fanatic:"👁️",nekomata:"🐱",teruteru:"🌤️",hunter:"🏹",twins:"👥",dictator:"👑",god:"🌟",lover:"💘"};
 const ROLE_NAMES={wolf:"人狼",ookami:"大狼",seer:"占い師",sage:"賢者",knight:"騎士",medium:"霊媒師",madman:"狂人",fanatic:"狂信者",fox:"妖狐",haitoku:"背徳者",nekomata:"猫又",teruteru:"てるてる坊主",hunter:"ハンター",twins:"共有者",dictator:"独裁者",god:"神様",lover:"恋人",villager:"村人"};
-const ROLE_DESCS={wolf:"毎晩、仲間の人狼と1人を襲撃します。人狼同士は互いに分かります。",ookami:"強い人狼です。他の人狼と一緒に襲撃しますが、占い師と霊媒師には「人狼ではない」と出ます。賢者には役職を見抜かれます。",sage:"毎晩1人を占い、その人の役職そのものが分かります。妖狐を占うと呪殺します。初日はランダム白のみです。",seer:"毎晩1人を占い、人狼かどうか分かります。初日はランダム白が自動で出ます。",knight:"毎晩1人を護衛し、襲撃から守ります。自分は守れず、同じ人は2晩連続で守れません。初日は守れません。",medium:"処刑された人が人狼だったかどうか、夜に分かります。",madman:"人狼陣営の人間。人狼が勝てば勝ち。占いでは「人狼ではない」と出ます。",fanatic:"人狼陣営。人狼が誰か分かります（人狼からは分かりません）。",fox:"襲撃では死にませんが、占われると死にます。最後まで生き残れば単独勝利。",haitoku:"妖狐が誰か分かります。妖狐が死ぬと道連れで死にます。妖狐が勝てば勝ち。",nekomata:"1回だけ、死んだ人を夜に生き返らせられます。",teruteru:"投票で処刑されると単独勝利。襲われて死ぬと負けです。",hunter:"襲撃・処刑・独裁で死んだとき、1人を道連れにできます。",twins:"共有者同士はお互いが誰か分かっています。",dictator:"1回だけ、議論の終わりに正体を明かして1人を追放できます（その日は投票なし）。",god:"全員の役職を知っています。最後まで生き残れば単独勝利。",lover:"恋人同士はお互いが分かります。2人とも最後まで生き残れば勝利。片方が死ぬともう片方も死にます。",villager:"能力はありません。議論と投票で人狼を見つけてください。"};
+const ROLE_DESCS={wolf:"毎晩、仲間の人狼と1人を襲撃します。人狼同士は互いに分かります。",ookami:"強い人狼です。他の人狼と一緒に襲撃しますが、占い師と霊媒師には「人狼ではない」と出ます。賢者には役職を見抜かれます。",sage:"毎晩1人を占い、その人の役職そのものが分かります。妖狐を占うと呪殺します。初日はランダム白のみです。",seer:"毎晩1人を占い、人狼かどうか分かります。初日はランダム白が自動で出ます。",knight:"毎晩1人を護衛し、襲撃から守ります。自分は守れません。同じ人を2晩連続で守れるかは部屋の設定によります（初期設定は不可）。初日は守れません。",medium:"処刑された人が人狼だったかどうか、夜に分かります。",madman:"人狼陣営の人間。人狼が勝てば勝ち。占いでは「人狼ではない」と出ます。",fanatic:"人狼陣営。人狼が誰か分かります（人狼からは分かりません）。",fox:"襲撃では死にませんが、占われると死にます。最後まで生き残れば単独勝利。",haitoku:"妖狐が誰か分かります。妖狐が死ぬと道連れで死にます。妖狐が勝てば勝ち。",nekomata:"1回だけ、死んだ人を夜に生き返らせられます。",teruteru:"投票で処刑されると単独勝利。襲われて死ぬと負けです。",hunter:"襲撃・処刑・独裁で死んだとき、1人を道連れにできます。",twins:"共有者同士はお互いが誰か分かっています。",dictator:"1回だけ、議論の終わりに正体を明かして1人を追放できます（その日は投票なし）。",god:"全員の役職を知っています。最後まで生き残れば単独勝利。",lover:"恋人同士はお互いが分かります。2人とも最後まで生き残れば勝利。片方が死ぬともう片方も死にます。",villager:"能力はありません。議論と投票で人狼を見つけてください。"};
 const ONLINE_ROLE_KEYS=["wolf","ookami","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 let O=null, oTimer=null;
 const OG={};
@@ -1288,7 +1289,7 @@ function renderOnline(v){
   }
   }
   // lobby role config
-  const cSig=v.phase+"|"+JSON.stringify(v.roleCfg||{})+"|"+v.players.length+"|"+(v.isHost?1:0);
+  const cSig=v.phase+"|"+JSON.stringify(v.roleCfg||{})+"|"+v.players.length+"|"+(v.isHost?1:0)+"|"+(v.knightStreak?1:0);
   if(cSig!==OG.cSig){ OG.cSig=cSig;
   const cfgCard=$("ogConfigCard");
   if(v.phase==="lobby"){
@@ -1297,6 +1298,10 @@ function renderOnline(v){
     if(v.isHost){
       let html="<p class='muted'>合計が参加人数と一致すると開始できます。今：合計 <b>"+total+"</b> / "+v.players.length+"人</p>";
       $("ogConfigBody").innerHTML=html;
+      const kb=document.createElement("button"); kb.className="sub"; kb.style.margin="6px 0";
+      kb.textContent="🛡️ 騎士の連続ガード："+(v.knightStreak?"あり（同じ人を守り続けられます）":"なし（同じ人は2晩連続で守れません）")+"［切り替え］";
+      kb.onclick=async()=>{ try{ const r=await post("/api/config",{room:v.room,pid:O.pid,token:O.token,knightStreak:!v.knightStreak}); renderOnline(r); }catch(e){ alert(e.message); } };
+      $("ogConfigBody").appendChild(kb);
       ONLINE_ROLE_KEYS.forEach(k=>{
         const row=document.createElement("div"); row.className="stepper";
         row.innerHTML="<div>"+ROLE_ICONS[k]+" <b>"+ROLE_NAMES[k]+"</b></div>";
@@ -1311,7 +1316,7 @@ function renderOnline(v){
         $("ogConfigBody").appendChild(row);
       });
     } else {
-      $("ogConfigBody").innerHTML="<p>"+ONLINE_ROLE_KEYS.filter(k=>cfg[k]).map(k=>"<span class='chip'>"+ROLE_ICONS[k]+" "+ROLE_NAMES[k]+"×"+cfg[k]+"</span>").join("")+"</p><p class='muted'>合計 "+total+" / "+v.players.length+"人。ホストが開始するのを待っています。</p>";
+      $("ogConfigBody").innerHTML="<p>"+ONLINE_ROLE_KEYS.filter(k=>cfg[k]).map(k=>"<span class='chip'>"+ROLE_ICONS[k]+" "+ROLE_NAMES[k]+"×"+cfg[k]+"</span>").join("")+"</p><p class='muted'>合計 "+total+" / "+v.players.length+"人。ホストが開始するのを待っています。</p><p class='muted'>🛡️ 騎士の連続ガード："+(v.knightStreak?"あり":"なし")+"</p>";
     }
   } else cfgCard.classList.add("hidden");
   }
