@@ -170,10 +170,11 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 
 <!-- ONLINE GAME -->
 <section id="scr-ogame" class="hidden">
-  <div class="card center">
-    <p class="muted">部屋コード</p>
-    <div style="font-size:34px;font-weight:800;letter-spacing:.2em" id="ogRoom"></div>
-    <p class="muted" id="ogPhase"></p>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+      <div>部屋 <b style="font-size:21px;letter-spacing:.15em" id="ogRoom"></b></div>
+      <div class="muted" id="ogPhase"></div>
+    </div>
     <div id="ogNow" style="margin-top:10px;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:17px;font-weight:700;line-height:1.5"></div>
     <div id="ogTimer" class="hidden" style="text-align:center;margin:10px 0">
       <div id="ogTimerText" style="font-size:26px;font-weight:800">⏳ 60秒</div>
@@ -181,13 +182,18 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     </div>
   </div>
   <div class="card" id="ogRoleCard">
-    <button class="sub" id="ogRoleHide" style="margin-bottom:8px">🙈 役職を隠す</button>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div id="ogRoleIcon" style="font-size:32px;line-height:1">❓</div>
+      <div style="flex:1;min-width:0">
+        <div id="ogRoleName" style="font-size:19px;font-weight:800">まだ役職はありません</div>
+        <div class="team" id="ogRoleTeam"></div>
+      </div>
+      <button class="sub" id="ogRoleHide" style="flex:none">🙈 隠す</button>
+    </div>
     <div id="ogRoleBody">
-    <div class="role-icon" id="ogRoleIcon">❓</div>
-    <div class="role-name" id="ogRoleName">まだ役職はありません</div>
-    <div class="team" id="ogRoleTeam"></div>
-    <p id="ogRoleDesc" class="muted" style="margin-top:6px"></p>
-    <p id="ogRoleExtra" style="margin-top:8px"></p>
+      <p id="ogRoleExtra" style="margin-top:8px"></p>
+      <button class="sub" id="ogRoleDescToggle" style="margin-top:6px">役職の説明を見る</button>
+      <p id="ogRoleDesc" class="muted hidden" style="margin-top:6px"></p>
     </div>
     <p id="ogRoleHiddenNote" class="muted hidden" style="margin-top:6px">🙈 役職を隠しています（のぞき見防止）</p>
   </div>
@@ -207,8 +213,8 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <div id="ogPlayers"></div>
   </div>
   <div class="card">
-    <h3>経過</h3>
-    <div class="log" id="ogLog"></div>
+    <button class="sub" id="ogLogToggle" style="width:100%">📜 経過ログを見る</button>
+    <div class="log hidden" id="ogLog" style="margin-top:8px"></div>
   </div>
   <div class="card hidden" id="ogDeadGame">
     <h3>🐍 霊界スネーク（死亡中・リアルタイム対戦）</h3>
@@ -226,9 +232,11 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     </div>
     <p id="arStatus" class="muted" style="margin-top:6px"></p>
   </div>
-  <button class="sub" id="ogRefresh">🔄 画面を更新する</button>
-  <button class="sub" id="btnHelp3">📖 役職とルールの説明を見る</button>
-  <button class="sub" id="ogLeave">部屋を出る（トップに戻る）</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+    <button class="sub" id="ogRefresh" style="flex:1;min-width:100px">🔄 更新</button>
+    <button class="sub" id="btnHelp3" style="flex:1;min-width:100px">📖 説明</button>
+    <button class="sub" id="ogLeave" style="flex:1;min-width:100px">部屋を出る</button>
+  </div>
 </section>
 
 <!-- PASS (hand device to a player) -->
@@ -1131,6 +1139,8 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
 let ogRoleHidden=false, ogPendingVote=null, ogPendingAct=null;
 $("ogRoleHide").onclick=()=>{ ogRoleHidden=!ogRoleHidden; applyRoleHidden(); };
+$("ogRoleDescToggle").onclick=()=>{ const d=$("ogRoleDesc"); d.classList.toggle("hidden"); $("ogRoleDescToggle").textContent=d.classList.contains("hidden")?"役職の説明を見る":"役職の説明を閉じる"; };
+$("ogLogToggle").onclick=()=>{ const d=$("ogLog"); d.classList.toggle("hidden"); $("ogLogToggle").textContent=d.classList.contains("hidden")?"📜 経過ログを見る":"📜 経過ログを閉じる"; };
 function applyRoleHidden(){
   $("ogRoleBody").style.display=ogRoleHidden?"none":"";
   $("ogRoleHiddenNote").classList.toggle("hidden", !ogRoleHidden);
