@@ -159,12 +159,15 @@ export class RoomDO {
   }
   resolveVote(){
     const d=this.data, count={};
-    Object.values(d.votes).forEach(t=>{ count[t]=(count[t]||0)+1; });
+    let abstain=0;
+    Object.values(d.votes).forEach(t=>{ if(t===-1){ abstain++; } else { count[t]=(count[t]||0)+1; } });
     let max=0; Object.values(count).forEach(c=>{ if(c>max)max=c; });
     const tops=Object.keys(count).filter(k=>count[k]===max).map(Number);
-    const detail=this.alive().map(p=>p.name+"："+(count[p.id]||0)+"票").join("、");
+    let detail=this.alive().map(p=>p.name+"："+(count[p.id]||0)+"票").join("、");
+    if(abstain>0) detail+="、無投票（棄権）："+abstain+"票";
     d.voteDetail=detail;
-    if(tops.length>1){ d.voteMsg="同票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：同票で処刑なし（"+detail+"）"); }
+    if(tops.length===0){ d.voteMsg="全員が無投票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：全員無投票で処刑なし（"+detail+"）"); }
+    else if(tops.length>1){ d.voteMsg="同票のため、今日は処刑されませんでした。"; d.lastExecuted=null; d.publicLog.push(d.day+"日目：同票で処刑なし（"+detail+"）"); }
     else {
       const t=d.players[tops[0]]; t.alive=false; d.lastExecuted=t.id;
       d.voteMsg=t.name+" さんが処刑されました。";
@@ -544,8 +547,11 @@ export class RoomDO {
       const d=this.data;
       if(d.phase!=="voting" || !me.alive) return json({error:"今は投票できません"},400);
       if(d.votes[me.id]!==undefined) return json({error:"投票済みです"},400);
-      const target=Number(body.target); const tp=d.players[target];
-      if(!tp || !tp.alive || tp.id===me.id) return json({error:"対象が不正です"},400);
+      const target=Number(body.target);
+      if(target!==-1){
+        const tp=d.players[target];
+        if(!tp || !tp.alive || tp.id===me.id) return json({error:"対象が不正です"},400);
+      }
       d.votes[me.id]=target;
       if(Object.keys(d.votes).length>=this.alive().filter(p=>!p.left).length) this.resolveVote();
       await this.save();
