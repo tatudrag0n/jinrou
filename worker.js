@@ -336,8 +336,8 @@ export class RoomDO {
     if(d.phase==="end"){ v.allRoles=d.players.map(p=>({name:p.name, role:ROLE_DEFS[p.role].name, alive:p.alive})); }
     // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
     v.waitingFor=[];
-    if(d.phase==="night" && d.nightEndsAt) v.nightLeft=Math.max(0, Math.ceil((d.nightEndsAt-Date.now())/1000));
-    if(d.phase==="voting" && d.voteEndsAt) v.voteLeft=Math.max(0, Math.ceil((d.voteEndsAt-Date.now())/1000));
+    if(d.phase==="night" && d.nightEndsAt){ v.nightLeft=Math.max(0, Math.ceil((d.nightEndsAt-Date.now())/1000)); v.nightEndsAt=d.nightEndsAt; }
+    if(d.phase==="voting" && d.voteEndsAt){ v.voteLeft=Math.max(0, Math.ceil((d.voteEndsAt-Date.now())/1000)); v.voteEndsAt=d.voteEndsAt; }
     if(d.phase==="voting"){
       v.waitingFor=this.alive().filter(p=>!p.left && d.votes[p.id]===undefined).map(p=>p.name);
     }
