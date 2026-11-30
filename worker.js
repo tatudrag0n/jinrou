@@ -76,7 +76,7 @@ export class RoomDO {
     const seer = d.players.find(p=>p.alive&&p.role==="seer");
     const seerDone = !seer || n.seerActed || this.gone(seer);
     const knight = d.players.find(p=>p.alive&&p.role==="knight");
-    const knightLegal = knight ? d.players.filter(p=>p.alive && p.id!==knight.id && p.id!==d.lastGuard).length : 0;
+    const knightLegal = knight ? d.players.filter(p=>p.alive && p.id!==knight.id && (d.knightStreak || p.id!==d.lastGuard)).length : 0;
     const knightDone = !knight || d.day===1 || n.knightActed || knightLegal===0 || this.gone(knight);
     const neko = d.players.find(p=>p.alive&&p.role==="nekomata"&&!p.nekoUsed);
     const nekoDone = d.day===1 || !neko || !d.players.some(p=>!p.alive) || n.nekoActed || this.gone(neko);
@@ -355,6 +355,7 @@ export class RoomDO {
       winner:d.winner||null, endReason:d.endReason||""
     };
     v.roleCfg = d.roleCfg || defaultRoles(d.players.length);
+    v.knightStreak = !!d.knightStreak;
     if(me && d.phase!=="lobby"){
       v.myRole=me.role; v.myRoleName=ROLE_DEFS[me.role].name;
       if(me.role==="wolf"||me.role==="ookami") v.wolfMates=d.players.filter(p=>(p.role==="wolf"||p.role==="ookami")&&p.id!==me.id).map(p=>p.name);
@@ -403,7 +404,7 @@ export class RoomDO {
           else v.acted=true;
         } else if(me.role==="knight"){
           if(d.day===1){ v.acted=true; v.waitInfo="初日は護衛できません（初日守りなしルール）"; }
-          else if(!n.knightActed) v.action={type:"knight", title:"🛡️ 護衛する人を選んでください", targets:this.alive().filter(p=>p.id!==me.id && p.id!==d.lastGuard).map(p=>({id:p.id,name:p.name}))};
+          else if(!n.knightActed) v.action={type:"knight", title:"🛡️ 護衛する人を選んでください", targets:this.alive().filter(p=>p.id!==me.id && (d.knightStreak || p.id!==d.lastGuard)).map(p=>({id:p.id,name:p.name}))};
           else v.acted=true;
         } else if(me.role==="nekomata"){
           const dead=d.players.filter(p=>!p.alive);
@@ -444,7 +445,7 @@ export class RoomDO {
       const pid=0;
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
-        night:null, nightEndsAt:null, votes:{}, voteEndsAt:null, publicLog:["部屋が作られました"], seerResults:{}, seerHistory:{}, sageResults:{}, sageHistory:{}, mediumResult:null, mediumHistory:{}, roleCfg:null,
+        night:null, nightEndsAt:null, votes:{}, voteEndsAt:null, publicLog:["部屋が作られました"], seerResults:{}, seerHistory:{}, sageResults:{}, sageHistory:{}, mediumResult:null, mediumHistory:{}, roleCfg:null, knightStreak:false,
         lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{} };
       await this.save();
       await this.syncRegistry();
@@ -508,11 +509,14 @@ export class RoomDO {
     if(!me) return json({error:"認証エラー"},401);
     me.lastSeen=Date.now();
     if(path==="/config"){
-      if(me.id!==this.data.hostId) return json({error:"ホストだけが役職を変更できます"},403);
+      if(me.id!==this.data.hostId) return json({error:"ホストだけが設定を変更できます"},403);
       if(this.data.phase!=="lobby") return json({error:"開始後は変更できません"},400);
-      const cfg={};
-      ROLE_KEYS.forEach(k=>{ const v=Math.max(0,Math.min(30,parseInt(body.cfg&&body.cfg[k],10)||0)); cfg[k]=v; });
-      this.data.roleCfg=cfg;
+      if(body.cfg){
+        const cfg={};
+        ROLE_KEYS.forEach(k=>{ const v=Math.max(0,Math.min(30,parseInt(body.cfg[k],10)||0)); cfg[k]=v; });
+        this.data.roleCfg=cfg;
+      }
+      if(typeof body.knightStreak==="boolean") this.data.knightStreak=body.knightStreak;
       await this.save();
       return json(this.view(me));
     }
@@ -612,7 +616,7 @@ export class RoomDO {
       } else if(me.role==="knight"){
         if(d.day===1) return json({error:"初日は護衛できません"},400);
         if(d.night.knightActed) return json({error:"護衛済みです"},400);
-        if(d.lastGuard===target) return json({error:"同じ人を2晩連続では護衛できません"},400);
+        if(!d.knightStreak && d.lastGuard===target) return json({error:"同じ人を2晩連続では護衛できません"},400);
         d.night.knightActed=true; d.night.guard=target;
       } else return json({error:"あなたの役職に夜の行動はありません"},400);
       await this.save();
