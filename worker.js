@@ -401,7 +401,7 @@ export class RoomDO {
       return new Response(null,{status:101, webSocket:pair[0]});
     }
     if(path==="/create"){
-      const name=String(body.name||"").trim().slice(0,12);
+      const name=String(body.name||"").replace(/[<>&"'`]/g,"").trim().slice(0,12);
       if(!name) return json({error:"名前を入れてください"},400);
       const pid=0;
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
@@ -416,7 +416,7 @@ export class RoomDO {
     if(!this.data) return json({error:"部屋が見つかりません"},404);
     if(path==="/join"){
       if(this.data.phase!=="lobby") return json({error:"ゲームは既に始まっています"},400);
-      const name=String(body.name||"").trim().slice(0,12);
+      const name=String(body.name||"").replace(/[<>&"'`]/g,"").trim().slice(0,12);
       if(!name) return json({error:"名前を入れてください"},400);
       if(this.data.players.some(p=>p.name===name)) return json({error:"同じ名前の人がいます"},400);
       if(this.data.players.length>=30) return json({error:"部屋が満員です（最大30人）"},400);
