@@ -125,6 +125,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
       <tr><td>🐺 <b>人狼</b></td><td>夜に1人を襲います。昼は村人のふりをします。</td></tr>
       <tr><td>🧑‍🌾 <b>村人</b></td><td>能力はありません。話し合いで人狼を探します。</td></tr>
       <tr><td>🔮 <b>占い師</b></td><td>夜に1人を占い、その人が人狼かどうか分かります。</td></tr>
+      <tr><td>🧙 <b>賢者</b></td><td>夜に1人を占い、その人の役職そのものが分かります。妖狐を占うと呪殺します。初日の夜はランダム白のみ（役職は分かりません）。</td></tr>
       <tr><td>👻 <b>霊媒師</b></td><td>処刑された人が人狼だったかどうか分かります。</td></tr>
       <tr><td>🛡️ <b>騎士</b></td><td>夜に1人を守り、その人が襲われても死にません。自分は守れず、同じ人は2晩連続で守れません。初日の夜は守れません。</td></tr>
       <tr><td>🐱 <b>猫又</b></td><td>ゲーム中1回だけ、死んだ人を生き返らせられます。</td></tr>
@@ -321,6 +322,7 @@ const ROLES = {
   wolf:    {name:"人狼", icon:"🐺", team:"wolf", teamLabel:"人狼陣営", color:"var(--red)", desc:"毎晩、仲間の人狼と1人を襲撃します。昼は村人のふりをして、投票で処刑されないようにしてください。人狼同士は互いに分かります。"},
   madman:  {name:"狂人", icon:"🃏", team:"wolf", teamLabel:"人狼陣営（人間扱い）", color:"var(--purple)", desc:"人狼陣営の勝利があなたの勝利です。ただし占いでは「村人」と出て、人狼からは仲間だと分かりません。村を混乱させましょう。襲撃で死にます。"},
   seer:    {name:"占い師", icon:"🔮", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"毎晩1人を占い、その人が「人狼」か「人狼ではない」か分かります。"},
+  sage:    {name:"賢者", icon:"🧙", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"毎晩1人を占い、その人の役職そのものが分かります。妖狐を占うと呪殺します。初日の夜は占い師と同じくランダム白（役職は分かりません）。"},
   knight:  {name:"騎士", icon:"🛡️", team:"village", teamLabel:"村人陣営", color:"var(--green)", desc:"毎晩1人を護衛し、その人がその晩襲撃されても死にません。自分自身は護衛できません。同じ人を2晩連続では護衛できません。"},
   medium:  {name:"霊媒師", icon:"👻", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"昼に処刑された人が「人狼」だったか「人狼ではなかった」か、夜に分かります。"},
   villager:{name:"村人", icon:"🧑‍🌾", team:"village", teamLabel:"村人陣営", color:"var(--accent)", desc:"特別な能力はありません。昼の議論と投票で人狼を見つけ出してください。"},
@@ -335,11 +337,11 @@ const ROLES = {
   god:{name:"神様", icon:"🌟", team:"god", teamLabel:"単独（最後まで生き残れば勝利）", color:"#e8d33e", desc:"だれがどの役職なのか、すべて知っています。ゲーム終了まで生き残れば単独勝利です。占いでは「人狼ではない」と出ます。"},
   lover:{name:"恋人", icon:"💘", team:"lover", teamLabel:"恋人ペア（2人で生き残れば勝利）", color:"#e86a92", desc:"恋人同士はお互いが分かります。2人ともゲーム終了まで生き残ればペアで単独勝利です。片方が死ぬと、もう片方も道連れで死にます。占いでは「人狼ではない」と出ます。"}
 };
-const ROLE_ORDER = ["wolf","seer","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
+const ROLE_ORDER = ["wolf","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 function defaultRoles(n){
   // n: 4..30
   const wolves = n>=26?6:(n>=21?5:(n>=16?4:(n>=13?3:(n>=7?2:1))));
-  const cfg = {wolf:wolves, seer:1, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
+  const cfg = {wolf:wolves, seer:1, sage:0, knight:n>=6?1:0, medium:n>=9?1:0, madman:n>=7?1:0, fox:0, haitoku:0, fanatic:0, nekomata:0, teruteru:0, hunter:0, twins:0, dictator:0, god:0, lover:0, villager:0};
   let used = cfg.wolf+cfg.seer+cfg.knight+cfg.medium+cfg.madman;
   cfg.villager = n-used;
   return cfg;
@@ -353,7 +355,7 @@ function newState(){
     day:0, phase:"setup",
     night:{kill:null, guard:null, divine:null, divineResult:null, mediumResult:null},
     lastGuardTarget:null,
-    log:[], pubLog:[], seerHistory:[], mediumHistory:[],
+    log:[], pubLog:[], seerHistory:[], mediumHistory:[], sageHistory:[],
     votes:{},
     timerSec:0, timerId:null,
     options:{}
@@ -521,6 +523,8 @@ function buildNightQueue(){
   if(S.day===1){ // 初日の夜は占いだけ
     const seer1=S.players.find(p=>p.alive&&p.role==="seer");
     if(seer1) q.push({type:"seer", player:seer1});
+    const sage1=S.players.find(p=>p.alive&&p.role==="sage");
+    if(sage1) q.push({type:"sage", player:sage1});
     return q;
   }
   const wolves=aliveWolves();
@@ -530,6 +534,8 @@ function buildNightQueue(){
   }
   const seer=S.players.find(p=>p.alive&&p.role==="seer");
   if(seer) q.push({type:"seer", player:seer});
+  const sage=S.players.find(p=>p.alive&&p.role==="sage");
+  if(sage) q.push({type:"sage", player:sage});
   const knight=S.players.find(p=>p.alive&&p.role==="knight");
   if(knight && (S.day>1 || S.options.firstNightGuard)) q.push({type:"knight", player:knight});
   const medium=S.players.find(p=>p.alive&&p.role==="medium");
@@ -581,6 +587,26 @@ function nightSteps(q, idx){
         showSeerResult(t,isWolf,()=>nightSteps(q,idx+1));
       },{allowSkip:false});
     },"🌙");
+  } else if(step.type==="sage"){
+    if(S.day===1 && S.options.seerFirstRandom){
+      passTo(p,"夜の行動です。占い結果を確認してください。",()=>{
+        const cand=alivePlayers().filter(x=>x.id!==p.id && x.role!=="wolf");
+        const t=cand[Math.floor(Math.random()*cand.length)];
+        if(t.role==="fox"){ S.night.curseFox=t.id; log(S.day+"日目夜：賢者のランダム占いが妖狐 "+t.name+" に当たった（呪殺される）", true); }
+        log(S.day+"日目夜：賢者のランダム占いで "+t.name+" は「人狼ではない」", true);
+        showSageResult(t,null,()=>nightSteps(q,idx+1));
+      },"🌙");
+      return;
+    }
+    passTo(p,"夜の行動です。占う人を選んでください。",()=>{
+      const targets=alivePlayers().filter(x=>x.id!==p.id).map(x=>({id:x.id,name:x.name}));
+      pickAction("🧙 占う人を選んでください","1人を占い、その人の役職そのものが分かります。",targets,(tid)=>{
+        const t=S.players[tid];
+        if(t.role==="fox"){ S.night.curseFox=tid; log(S.day+"日目夜：賢者は妖狐 "+t.name+" を占った（呪殺される）", true); }
+        log(S.day+"日目夜：賢者は "+t.name+" を占い、役職は「"+ROLES[t.role].name+"」", true);
+        showSageResult(t,ROLES[t.role].name,()=>nightSteps(q,idx+1));
+      },{allowSkip:false});
+    },"🌙");
   } else if(step.type==="knight"){
     passTo(p,"夜の行動です。護衛する人を選んでください。",()=>{
       let targets=alivePlayers().filter(x=>x.id!==p.id).map(x=>({id:x.id,name:x.name, sub:(S.lastGuardTarget===x.id?"前夜に護衛したため選べません":"")}));
@@ -622,6 +648,15 @@ function showSeerResult(t,isWolf,done){
   $("roleTeam").textContent="";
   $("roleDesc").textContent=t.name+" は「"+(isWolf?"人狼です":"人狼ではありません")+"」。";
   $("roleExtra").innerHTML="<p class='muted'>これまでの占い結果："+S.seerHistory.map(r=>r.day+"日目 "+r.name+"＝「"+(r.isWolf?"人狼":"人狼ではない")+"」").join("、")+"</p>";
+  $("btnRoleDone").onclick=done;
+}
+function showSageResult(t, roleName, done){
+  S.sageHistory.push({day:S.day, name:t.name, roleName:roleName});
+  show("scr-role");
+  $("roleIcon").textContent="🧙"; $("roleName").textContent="賢者の占い結果"; $("roleName").style.color="var(--blue)";
+  $("roleTeam").textContent="";
+  $("roleDesc").textContent = roleName ? (t.name+" の役職は「"+roleName+"」です。") : (t.name+" は「人狼ではありません」。");
+  $("roleExtra").innerHTML="<p class='muted'>これまでの占い結果："+S.sageHistory.map(r=>r.day+"日目 "+r.name+"＝「"+(r.roleName?r.roleName:"人狼ではない")+"」").join("、")+"</p>";
   $("btnRoleDone").onclick=done;
 }
 function loverChainDie(deaths){
@@ -875,10 +910,10 @@ function updateTimerLabel(){ const m=Math.floor(Math.max(0,S.timerSec)/60), s=Ma
 function stopTimer(){ if(S&&S.timerId){ clearInterval(S.timerId); S.timerId=null; } }
 
 // ===== Online mode (no chat) =====
-const ROLE_ICONS={wolf:"🐺",madman:"🃏",seer:"🔮",knight:"🛡️",medium:"👻",villager:"🧑‍🌾",fox:"🦊",haitoku:"😈",fanatic:"👁️",nekomata:"🐱",teruteru:"🌤️",hunter:"🏹",twins:"👥",dictator:"👑",god:"🌟",lover:"💘"};
-const ROLE_NAMES={wolf:"人狼",seer:"占い師",knight:"騎士",medium:"霊媒師",madman:"狂人",fanatic:"狂信者",fox:"妖狐",haitoku:"背徳者",nekomata:"猫又",teruteru:"てるてる坊主",hunter:"ハンター",twins:"共有者",dictator:"独裁者",god:"神様",lover:"恋人",villager:"村人"};
+const ROLE_ICONS={wolf:"🐺",madman:"🃏",seer:"🔮",sage:"🧙",knight:"🛡️",medium:"👻",villager:"🧑‍🌾",fox:"🦊",haitoku:"😈",fanatic:"👁️",nekomata:"🐱",teruteru:"🌤️",hunter:"🏹",twins:"👥",dictator:"👑",god:"🌟",lover:"💘"};
+const ROLE_NAMES={wolf:"人狼",seer:"占い師",sage:"賢者",knight:"騎士",medium:"霊媒師",madman:"狂人",fanatic:"狂信者",fox:"妖狐",haitoku:"背徳者",nekomata:"猫又",teruteru:"てるてる坊主",hunter:"ハンター",twins:"共有者",dictator:"独裁者",god:"神様",lover:"恋人",villager:"村人"};
 const ROLE_DESCS={wolf:"毎晩、仲間の人狼と1人を襲撃します。人狼同士は互いに分かります。",seer:"毎晩1人を占い、人狼かどうか分かります。初日はランダム白が自動で出ます。",knight:"毎晩1人を護衛し、襲撃から守ります。自分は守れず、同じ人は2晩連続で守れません。初日は守れません。",medium:"処刑された人が人狼だったかどうか、夜に分かります。",madman:"人狼陣営の人間。人狼が勝てば勝ち。占いでは「人狼ではない」と出ます。",fanatic:"人狼陣営。人狼が誰か分かります（人狼からは分かりません）。",fox:"襲撃では死にませんが、占われると死にます。最後まで生き残れば単独勝利。",haitoku:"妖狐が誰か分かります。妖狐が死ぬと道連れで死にます。妖狐が勝てば勝ち。",nekomata:"1回だけ、死んだ人を夜に生き返らせられます。",teruteru:"投票で処刑されると単独勝利。襲われて死ぬと負けです。",hunter:"襲撃・処刑・独裁で死んだとき、1人を道連れにできます。",twins:"共有者同士はお互いが誰か分かっています。",dictator:"1回だけ、議論の終わりに正体を明かして1人を追放できます（その日は投票なし）。",god:"全員の役職を知っています。最後まで生き残れば単独勝利。",lover:"恋人同士はお互いが分かります。2人とも最後まで生き残れば勝利。片方が死ぬともう片方も死にます。",villager:"能力はありません。議論と投票で人狼を見つけてください。"};
-const ONLINE_ROLE_KEYS=["wolf","seer","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
+const ONLINE_ROLE_KEYS=["wolf","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
 let O=null, oTimer=null;
 let helpReturn="scr-setup";
 function openHelp(from){ helpReturn=from; show("scr-help"); }
@@ -1099,6 +1134,7 @@ function renderOnline(v){
     else if(v.seerResult) ex+=" 🔮 最新の占い："+v.seerResult.targetName+" は「"+(v.seerResult.isWolf?"人狼":"人狼ではない")+"」（"+v.seerResult.day+"日目）";
     if(v.mediumHistory&&v.mediumHistory.length) ex+=" 👻 霊媒履歴："+v.mediumHistory.map(r=>r.day+"日目 "+r.targetName+"＝「"+(r.isWolf?"人狼だった":"人狼ではなかった")+"」").join("、");
     else if(v.mediumResult) ex+=" 👻 霊媒："+v.mediumResult.targetName+" は「"+(v.mediumResult.isWolf?"人狼だった":"人狼ではなかった")+"」";
+    if(v.sageHistory&&v.sageHistory.length) ex+=" 🧙 賢者の占い履歴："+v.sageHistory.map(r=>r.day+"日目 "+r.targetName+"＝「"+(r.roleName?r.roleName:"人狼ではない")+"」").join("、");
     if(v.foxName) ex+=" 🦊 妖狐は："+v.foxName;
     if(v.twinMates&&v.twinMates.length) ex+=" 👥 仲間の共有者："+v.twinMates.join("、");
     if(v.loverName) ex+=" 💘 あなたの恋人："+v.loverName;
@@ -1159,7 +1195,7 @@ function renderOnline(v){
     const cf=document.createElement("div");
     cf.style.cssText="margin-top:10px;padding:10px;border:2px solid var(--accent);border-radius:10px";
     const qt=document.createElement("p"); qt.style.fontWeight="700";
-    const verbs={wolf:"さんを襲撃しますか？", seer:"さんを占いますか？", knight:"さんを護衛しますか？", nekomata:"さんを蘇生しますか？", hunter:"さんを道連れにしますか？", dictator:"さんを追放しますか？"};
+    const verbs={wolf:"さんを襲撃しますか？", seer:"さんを占いますか？", sage:"さんを占いますか？", knight:"さんを護衛しますか？", nekomata:"さんを蘇生しますか？", hunter:"さんを道連れにしますか？", dictator:"さんを追放しますか？"};
     qt.textContent = ogPendingAct.q ? ogPendingAct.q : (ogPendingAct.name+" "+(verbs[ogPendingAct.type]||"さんで決定しますか？"));
     cf.appendChild(qt);
     const ok=document.createElement("button"); ok.textContent="✔ この内容で決定する";
