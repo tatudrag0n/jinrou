@@ -66,16 +66,17 @@ export class RoomDO {
     if(!cand.length) return null;
     return cand[Math.floor(Math.random()*cand.length)].id;
   }
+  gone(p){ return !!p.left || (Date.now()-(p.lastSeen||0)>60000); } // 退出 or 60秒応答なし（ブラウザを閉じた等）
   nightComplete(){
     const d=this.data, n=d.night;
-    const wolfDone = d.day===1 ? true : (n.kill!==null || this.wolves().every(p=>p.left)); // 初日襲撃なし／人狼が全員退出したら進める
+    const wolfDone = d.day===1 ? true : (n.kill!==null || this.wolves().every(p=>this.gone(p)));
     const seer = d.players.find(p=>p.alive&&p.role==="seer");
-    const seerDone = !seer || n.seerActed || seer.left;
+    const seerDone = !seer || n.seerActed || this.gone(seer);
     const knight = d.players.find(p=>p.alive&&p.role==="knight");
     const knightLegal = knight ? d.players.filter(p=>p.alive && p.id!==knight.id && p.id!==d.lastGuard).length : 0;
-    const knightDone = !knight || d.day===1 || n.knightActed || knightLegal===0 || knight.left; // 初日守りなし＋守れる相手がいない場合は自動で完了（詰み防止）
+    const knightDone = !knight || d.day===1 || n.knightActed || knightLegal===0 || this.gone(knight);
     const neko = d.players.find(p=>p.alive&&p.role==="nekomata"&&!p.nekoUsed);
-    const nekoDone = d.day===1 || !neko || !d.players.some(p=>!p.alive) || n.nekoActed || neko.left; // 初日の夜は占いだけ
+    const nekoDone = d.day===1 || !neko || !d.players.some(p=>!p.alive) || n.nekoActed || this.gone(neko);
     return wolfDone && seerDone && knightDone && nekoDone;
   }
   loverChain(deaths){
@@ -435,6 +436,21 @@ export class RoomDO {
           dirty=true;
         }
       }
+      // ブラウザを閉じる等で応答が途絶えた人を待たずに進める（60秒応答なし＝退出扱い）
+      const dd=this.data;
+      if(dd.phase==="night" && dd.night && this.nightComplete()){ await this.resolveNight(); dirty=true; }
+      if(dd.phase==="voting"){
+        let changed=false;
+        this.alive().forEach(p=>{ if(dd.votes[p.id]===undefined && this.gone(p)){ dd.votes[p.id]=-1; changed=true; } });
+        if(Object.keys(dd.votes).length>=this.alive().length && Object.keys(dd.votes).length>0){ this.resolveVote(); changed=true; }
+        if(changed) dirty=true;
+      }
+      if(dd.phase==="hunterShot"){ const hp=dd.players[dd.pendingHunter]; if(hp && this.gone(hp)){ await this.finishHunterShot(hp,-1); dirty=true; } }
+      if(dd.phase==="lobby"){
+        const before=dd.players.length;
+        dd.players=dd.players.filter(p=>p.id===dd.hostId || Date.now()-(p.lastSeen||0)<=120000);
+        if(dd.players.length!==before){ dd.publicLog.push("応答のない参加者をロビーから外しました"); dirty=true; await this.syncRegistry(); }
+      }
       if(dirty) await this.save();
       return json(this.view(me));
     }
@@ -639,7 +655,7 @@ export class RoomDO {
         }
         if(d.phase==="hunterShot" && d.pendingHunter===me.id) await this.finishHunterShot(me, -1);
         if(d.phase==="night" && this.nightComplete()) await this.resolveNight();
-        if(d.phase==="voting" && Object.keys(d.votes).length>=this.alive().filter(p=>!p.left).length && Object.keys(d.votes).length>0) this.resolveVote();
+        if(d.phase==="voting" && Object.keys(d.votes).length>=this.alive().filter(p=>!this.gone(p)).length && Object.keys(d.votes).length>0) this.resolveVote();
         await this.save();
         await this.syncRegistry();
       }
