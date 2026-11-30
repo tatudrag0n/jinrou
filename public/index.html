@@ -56,6 +56,12 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 
 <!-- SETUP -->
 <section id="scr-setup">
+  <div class="card hidden" id="resumeCard" style="border-color:var(--accent)">
+    <h2>↩️ 前の部屋が残っています</h2>
+    <p id="resumeInfo" style="margin:6px 0"></p>
+    <button id="btnResume">この部屋に復帰する</button>
+    <button class="sub" id="btnForgetSession">やめる（記録を消す）</button>
+  </div>
   <div class="card">
     <button id="btnHelp1" style="background:var(--card2);color:var(--text);border:1px solid var(--line)">📖 遊び方と役職の簡単な説明</button>
   </div>
@@ -872,12 +878,12 @@ async function api(path, opts){
 function post(path, body){ return api(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}); }
 $("btnCreateRoom").onclick=async()=>{
   const name=$("onName").value.trim(); $("onError").textContent="";
-  try{ const j=await post("/api/create",{name, public:$("onPublic").checked}); O={room:j.room,pid:j.pid,token:j.token}; startOnlinePolling(); }
+  try{ const j=await post("/api/create",{name, public:$("onPublic").checked}); O={room:j.room,pid:j.pid,token:j.token,name:name}; startOnlinePolling(); }
   catch(e){ $("onError").textContent=e.message; }
 };
 $("btnJoinRoom").onclick=async()=>{
   const name=$("onName").value.trim(); const room=$("onRoomCode").value.trim().toUpperCase(); $("onError").textContent="";
-  try{ const j=await post("/api/join",{room,name}); O={room:j.room,pid:j.pid,token:j.token}; startOnlinePolling(); }
+  try{ const j=await post("/api/join",{room,name}); O={room:j.room,pid:j.pid,token:j.token,name:name}; startOnlinePolling(); }
   catch(e){ $("onError").textContent=e.message; }
 };
 async function loadRooms(){
@@ -894,7 +900,7 @@ async function loadRooms(){
       b.onclick=async()=>{
         const name=$("onName").value.trim(); $("onError").textContent="";
         if(!name){ $("onError").textContent="先に「あなたの名前」を入れてください"; return; }
-        try{ const jj=await post("/api/join",{room:r.code,name}); O={room:jj.room,pid:jj.pid,token:jj.token}; startOnlinePolling(); }
+        try{ const jj=await post("/api/join",{room:r.code,name}); O={room:jj.room,pid:jj.pid,token:jj.token,name:name}; startOnlinePolling(); }
         catch(e){ $("onError").textContent=e.message; }
       };
       row.appendChild(b); box.appendChild(row);
@@ -904,9 +910,38 @@ async function loadRooms(){
 $("btnSearchRooms").onclick=loadRooms;
 let searchDeb=null;
 $("onSearchQ").addEventListener("input",()=>{ clearTimeout(searchDeb); searchDeb=setTimeout(loadRooms,400); });
-function startOnlinePolling(){ show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
-$("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); arClose(); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
-window.addEventListener("pagehide",()=>{ arClose(); if(O&&navigator.sendBeacon){ try{ navigator.sendBeacon("/api/leave", new Blob([JSON.stringify({room:O.room,pid:O.pid,token:O.token})],{type:"application/json"})); }catch(e){} } });
+function saveSession(){ try{ if(O) localStorage.setItem("jinrou-session", JSON.stringify(O)); }catch(e){} }
+function clearSession(){ try{ localStorage.removeItem("jinrou-session"); }catch(e){} }
+function startOnlinePolling(){ saveSession(); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,2000); }
+// 落ちた時の復帰：保存済みセッションがあれば復帰カードを出す
+(function(){
+  let saved=null;
+  try{ saved=JSON.parse(localStorage.getItem("jinrou-session")||"null"); }catch(e){}
+  if(!saved || !saved.room || saved.pid===undefined || !saved.token) return;
+  $("resumeInfo").textContent="部屋コード "+saved.room+" に参加中でした。ブラウザを閉じたり落ちたりしても、ここから同じプレイヤーとして戻れます。";
+  $("resumeCard").classList.remove("hidden");
+  $("btnForgetSession").onclick=()=>{ clearSession(); $("resumeCard").classList.add("hidden"); };
+  $("btnResume").onclick=async()=>{
+    $("btnResume").disabled=true;
+    try{
+      const v=await api("/api/state?room="+encodeURIComponent(saved.room)+"&pid="+saved.pid+"&token="+encodeURIComponent(saved.token));
+      O={room:saved.room,pid:saved.pid,token:saved.token};
+      startOnlinePolling();
+      renderOnline(v);
+    }catch(e){
+      clearSession();
+      $("resumeCard").classList.add("hidden");
+      show("scr-online");
+      if(saved.name) $("onName").value=saved.name;
+      $("onRoomCode").value=saved.room;
+      $("onError").textContent="前の部屋には戻れませんでした（部屋が終わったか、ロビーから外れた可能性があります）。ロビー中ならそのまま参加し直してください。";
+    }
+  };
+})();
+$("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); arClose(); clearSession(); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
+function beaconLeave(){ if(O&&navigator.sendBeacon){ try{ navigator.sendBeacon("/api/leave", new Blob([JSON.stringify({room:O.room,pid:O.pid,token:O.token})],{type:"application/json"})); }catch(e){} } }
+window.addEventListener("pagehide",()=>{ arClose(); beaconLeave(); });
+window.addEventListener("beforeunload",()=>{ beaconLeave(); });
 let oFailCount=0;
 async function refreshOnline(){
   if(!O) return;
@@ -916,6 +951,7 @@ async function refreshOnline(){
     renderOnline(v);
   }catch(e){
     if(/認証エラー/.test(e.message)){
+      clearSession();
       if(oTimer)clearInterval(oTimer);
       $("ogMsg").innerHTML="<p style='color:var(--red)'>"+e.message+" 最初から入り直してください。</p>";
       return;
