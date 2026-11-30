@@ -323,14 +323,12 @@ export class RoomDO {
     // 誰待ちか（夜は役職名だけ、投票は名前。役職の漏洩にならない範囲で表示）
     v.waitingFor=[];
     if(d.phase==="night" && d.night){
-      const n=d.night;
-      if(d.day>1 && n.kill===null && this.wolves().some(p=>!p.left)) v.waitingFor.push("人狼");
-      const sr=d.players.find(p=>p.alive&&p.role==="seer");
-      if(sr && !n.seerActed && !sr.left) v.waitingFor.push("占い師");
-      const kn=d.players.find(p=>p.alive&&p.role==="knight");
-      if(kn && d.day>1 && !n.knightActed && !kn.left) v.waitingFor.push("騎士");
-      const nk=d.players.find(p=>p.alive&&p.role==="nekomata"&&!p.nekoUsed);
-      if(nk && d.day>1 && !n.nekoActed && !nk.left && d.players.some(p=>!p.alive)) v.waitingFor.push("猫又");
+      // 情報漏洩防止：生存・行動済みに関係なく、その試合に存在する夜役職を夜の間ずっと表示する
+      const present=new Set(d.players.map(p=>p.role));
+      if(d.day>1 && present.has("wolf")) v.waitingFor.push("人狼");
+      if(present.has("seer")) v.waitingFor.push("占い師");
+      if(d.day>1 && present.has("knight")) v.waitingFor.push("騎士");
+      if(d.day>1 && present.has("nekomata")) v.waitingFor.push("猫又");
     }
     if(d.phase==="voting"){
       v.waitingFor=this.alive().filter(p=>!p.left && d.votes[p.id]===undefined).map(p=>p.name);
@@ -590,6 +588,20 @@ export class RoomDO {
       if(tp.role==="hunter"){ if(this.maybeHunter([tp],["dictate"],"voteResult")){ await this.save(); return json(this.view(me)); } }
       this.checkWin();
       await this.save();
+      return json(this.view(me));
+    }
+    if(path==="/rematch"){
+      const d=this.data;
+      if(me.id!==d.hostId) return json({error:"ホストだけが始められます"},403);
+      if(d.phase!=="end") return json({error:"ゲーム終了後だけ使えます"},400);
+      d.matchNo=(d.matchNo||1)+1;
+      d.phase="lobby"; d.day=0; d.night=null; d.votes={};
+      d.lastGuard=null; d.lastExecuted=null; d.morningMsg=""; d.voteMsg=""; d.voteDetail="";
+      d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.mediumResult=null;
+      d.publicLog=["第"+d.matchNo+"試合目のロビーです。同じメンバーと設定で続けられます。ホストが開始してください"];
+      d.players.forEach(p=>{ p.alive=true; p.left=false; p.role=null; p.nekoUsed=false; p.dictUsed=false; p.lastSeen=Date.now(); });
+      await this.save();
+      await this.syncRegistry();
       return json(this.view(me));
     }
     if(path==="/advance"){
