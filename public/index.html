@@ -992,8 +992,8 @@ function arConnect(){
   if(arWs && (arWs.readyState===0 || arWs.readyState===1)) return;
   const url=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws?room="+encodeURIComponent(O.room)+"&pid="+O.pid+"&token="+O.token;
   try{ arWs=new WebSocket(url); }catch(e){ $("arStatus").textContent="接続できませんでした"; return; }
-  arWs.onopen=()=>{ $("arStatus").textContent="接続しました。対戦中！"; };
-  arWs.onmessage=(ev)=>{ try{ arState=JSON.parse(ev.data); arDraw(); }catch(e){} };
+  arWs.onopen=()=>{ $("arStatus").textContent="接続しました。対戦中！"; arStartLoop(); };
+  arWs.onmessage=(ev)=>{ try{ arPrev=arState; arPrevAt=arStateAt; arState=JSON.parse(ev.data); arStateAt=performance.now(); arUpdateBoard(); }catch(e){} };
   arWs.onclose=()=>{ arWs=null; const s=$("arStatus"); if(s) s.textContent="切断されました。再接続します…"; };
   arWs.onerror=()=>{ const s=$("arStatus"); if(s) s.textContent="接続エラー。再試行します…"; };
 }
@@ -1002,9 +1002,29 @@ function arSetDir(name){
   const map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
   if(arWs && arWs.readyState===1 && map[name]) arWs.send(JSON.stringify({type:"dir",dir:map[name]}));
 }
-function arDraw(){
+let arPrev=null, arPrevAt=0, arStateAt=0, arBoardSig="", arRaf=false;
+function arStartLoop(){ if(arRaf) return; arRaf=true; requestAnimationFrame(arLoop); }
+function arLoop(){
+  if(!arWs){ arRaf=false; return; }
+  requestAnimationFrame(arLoop);
+  if(!arState) return;
+  const card=$("ogDeadGame"); if(!card || card.classList.contains("hidden")) return;
+  arDrawFrame();
+}
+function arUpdateBoard(){
+  if(!arState) return;
+  const sig=JSON.stringify([arState.phase, (arState.players||[]).map(p=>[p.name,p.score]), arState.wins||[]]);
+  if(sig===arBoardSig) return; arBoardSig=sig;
+  $("arInfo").textContent = arState.phase==="ended" ? (arState.winnerMsg||"") : ("⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人");
+  $("arBoard").innerHTML =
+    (arState.players||[]).slice().sort((a,b)=>b.score-a.score).map(pl=>"<span class='chip' style='border-color:"+pl.color+"'>👻 "+pl.name+"："+pl.score+"点</span>").join("")
+    + ((arState.wins&&arState.wins.length)? "<div style='margin-top:6px'>"+arState.wins.map(w=>"🏆 "+w.name+"："+w.wins+"勝").join("　")+"</div>" : "");
+}
+function arDrawFrame(){
   const cv=$("arCanvas"); if(!cv||!arState) return;
   const ctx=cv.getContext("2d"); const cell=20;
+  const k=Math.min(1,(performance.now()-arStateAt)/150);
+  const prevMap={}; if(arPrev) (arPrev.players||[]).forEach(p=>{ prevMap[p.name]=p; });
   ctx.fillStyle="#0d1220"; ctx.fillRect(0,0,320,240);
   ctx.strokeStyle="rgba(255,255,255,0.05)";
   for(let i=1;i<16;i++){ ctx.beginPath(); ctx.moveTo(i*cell,0); ctx.lineTo(i*cell,240); ctx.stroke(); }
@@ -1013,9 +1033,15 @@ function arDraw(){
   (arState.orbs||[]).forEach(o=>{ ctx.fillText("⭐", o[0]*cell+2, o[1]*cell+17); });
   (arState.players||[]).forEach(pl=>{
     if(pl.respawn) return;
-    ctx.beginPath(); ctx.fillStyle=pl.color; ctx.arc(pl.x*cell+10, pl.y*cell+10, 8, 0, Math.PI*2); ctx.fill();
+    let x=pl.x, y=pl.y; const pp=prevMap[pl.name];
+    if(pp && !pp.respawn){
+      let dx=pl.x-pp.x; if(dx>8)dx-=16; if(dx<-8)dx+=16;
+      let dy=pl.y-pp.y; if(dy>6)dy-=12; if(dy<-6)dy+=12;
+      x=pp.x+dx*k; y=pp.y+dy*k;
+    }
+    ctx.beginPath(); ctx.fillStyle=pl.color; ctx.arc(x*cell+10, y*cell+10, 8, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle="#fff"; ctx.font="bold 10px sans-serif"; ctx.textAlign="center";
-    ctx.fillText(pl.name.slice(0,1), pl.x*cell+10, pl.y*cell+14); ctx.textAlign="left"; ctx.font="15px serif";
+    ctx.fillText(pl.name.slice(0,1), x*cell+10, y*cell+14); ctx.textAlign="left"; ctx.font="15px serif";
   });
   if(arState.phase==="ended"){
     ctx.fillStyle="rgba(0,0,0,0.65)"; ctx.fillRect(0,0,320,240);
@@ -1023,10 +1049,7 @@ function arDraw(){
     ctx.fillText(arState.winnerMsg||"終了", 160, 115);
     ctx.font="13px sans-serif"; ctx.fillText("まもなく次の試合が始まります", 160, 140); ctx.textAlign="left";
   }
-  $("arInfo").textContent = arState.phase==="ended" ? (arState.winnerMsg||"") : ("⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人");
-  $("arBoard").innerHTML =
-    (arState.players||[]).slice().sort((a,b)=>b.score-a.score).map(pl=>"<span class='chip' style='border-color:"+pl.color+"'>👻 "+pl.name+"："+pl.score+"点</span>").join("")
-    + ((arState.wins&&arState.wins.length)? "<div style='margin-top:6px'>"+arState.wins.map(w=>"🏆 "+w.name+"："+w.wins+"勝").join("　")+"</div>" : "");
+  if(arState.phase!=="ended") $("arInfo").textContent="⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人";
 }
 document.querySelectorAll("[data-ardir]").forEach(b=>{ b.addEventListener("click",()=>arSetDir(b.getAttribute("data-ardir"))); });
 document.addEventListener("keydown",e=>{
@@ -1045,7 +1068,7 @@ document.addEventListener("keydown",e=>{
   },{passive:true});
 })();
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && O) refreshOnline(); });
-let ogRoleHidden=false, ogPendingVote=null;
+let ogRoleHidden=false, ogPendingVote=null, ogPendingAct=null;
 $("ogRoleHide").onclick=()=>{ ogRoleHidden=!ogRoleHidden; applyRoleHidden(); };
 function applyRoleHidden(){
   $("ogRoleBody").style.display=ogRoleHidden?"none":"";
@@ -1098,16 +1121,15 @@ function renderOnline(v){
   $("ogMsg").innerHTML=msg;
   // actions
   if(!v.action || v.action.type!=="vote") ogPendingVote=null;
+  if(!v.action || (ogPendingAct && ogPendingAct.type!==v.action.type)) ogPendingAct=null;
   const box=$("ogActions"); box.innerHTML="";
   if(v.action){
     v.action.targets.forEach(t=>{
-      const b=document.createElement("button"); b.className="pick"+(v.action.type==="vote"&&ogPendingVote&&ogPendingVote.id===t.id?" sel":""); b.textContent=t.name;
+      const b=document.createElement("button"); b.className="pick"+((v.action.type==="vote"&&ogPendingVote&&ogPendingVote.id===t.id)||(v.action.type!=="vote"&&ogPendingAct&&ogPendingAct.id===t.id)?" sel":""); b.textContent=t.name;
       if(v.action.type==="vote"){
         b.onclick=()=>{ ogPendingVote={id:t.id, name:t.name}; renderOnline(v); };
       } else {
-        b.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
-          try{ const nv=await post(v.action.type==="dictator"?"/api/dictate":(v.action.type==="hunter"?"/api/hunter":"/api/night"),{room:v.room,pid:O.pid,token:O.token,target:t.id}); renderOnline(nv); }
-          catch(e){ alert(e.message); refreshOnline(); } };
+        b.onclick=()=>{ ogPendingAct={id:t.id, name:t.name, type:v.action.type}; renderOnline(v); };
       }
       box.appendChild(b);
     });
@@ -1133,6 +1155,22 @@ function renderOnline(v){
       box.appendChild(cf);
     }
   }
+  if(v.action&&v.action.type!=="vote"&&ogPendingAct){
+    const cf=document.createElement("div");
+    cf.style.cssText="margin-top:10px;padding:10px;border:2px solid var(--accent);border-radius:10px";
+    const qt=document.createElement("p"); qt.style.fontWeight="700";
+    const verbs={wolf:"さんを襲撃しますか？", seer:"さんを占いますか？", knight:"さんを護衛しますか？", nekomata:"さんを蘇生しますか？", hunter:"さんを道連れにしますか？", dictator:"さんを追放しますか？"};
+    qt.textContent = ogPendingAct.q ? ogPendingAct.q : (ogPendingAct.name+" "+(verbs[ogPendingAct.type]||"さんで決定しますか？"));
+    cf.appendChild(qt);
+    const ok=document.createElement("button"); ok.textContent="✔ この内容で決定する";
+    ok.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
+      try{ const nv=await post(ogPendingAct.type==="dictator"?"/api/dictate":(ogPendingAct.type==="hunter"?"/api/hunter":"/api/night"),{room:v.room,pid:O.pid,token:O.token,target:ogPendingAct.id}); ogPendingAct=null; renderOnline(nv); }
+      catch(e){ alert(e.message); ogPendingAct=null; refreshOnline(); } };
+    const cancel=document.createElement("button"); cancel.className="sub"; cancel.textContent="選び直す";
+    cancel.onclick=()=>{ ogPendingAct=null; renderOnline(v); };
+    cf.appendChild(ok); cf.appendChild(cancel);
+    box.appendChild(cf);
+  }
   if(v.phase==="end"){
     if(v.isHost){
       const rb=document.createElement("button"); rb.textContent="🔁 同じメンバーでもう一試合する（ロビーに戻る）";
@@ -1147,17 +1185,17 @@ function renderOnline(v){
   }
   if(v.action&&v.action.type==="hunter"){
     const sk=document.createElement("button"); sk.className="sub"; sk.textContent="道連れにしない";
-    sk.onclick=async()=>{ try{ const nv=await post("/api/hunter",{room:v.room,pid:O.pid,token:O.token,target:-1}); renderOnline(nv); }catch(e){ alert(e.message); refreshOnline(); } };
+    sk.onclick=()=>{ ogPendingAct={id:-1, type:"hunter", q:"道連れにしないで決定しますか？"}; renderOnline(v); };
     box.appendChild(sk);
   }
   if(v.action&&v.action.type==="knight"){
     const sk=document.createElement("button"); sk.className="sub"; sk.textContent="今晩は誰も守らない";
-    sk.onclick=async()=>{ try{ const nv=await post("/api/night",{room:v.room,pid:O.pid,token:O.token,target:-1}); renderOnline(nv); }catch(e){ alert(e.message); refreshOnline(); } };
+    sk.onclick=()=>{ ogPendingAct={id:-1, type:"knight", q:"今晩は誰も守らないで決定しますか？"}; renderOnline(v); };
     box.appendChild(sk);
   }
   if(v.action&&v.action.type==="nekomata"){
     const sk=document.createElement("button"); sk.className="sub"; sk.textContent="今晩は蘇生しない（能力は残る）";
-    sk.onclick=async()=>{ try{ const nv=await post("/api/night",{room:v.room,pid:O.pid,token:O.token,target:-1}); renderOnline(nv); }catch(e){ alert(e.message); refreshOnline(); } };
+    sk.onclick=()=>{ ogPendingAct={id:-1, type:"nekomata", q:"今晩は蘇生しないで決定しますか？（能力は残ります）"}; renderOnline(v); };
     box.appendChild(sk);
   }
   // lobby role config
