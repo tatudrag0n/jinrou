@@ -3,58 +3,114 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>人狼GM | ローカル＆オンライン（チャットなし）人狼ゲーム</title>
-<meta name="description" content="人狼ゲーム。1台を回すローカルモードと、部屋コードで遊ぶオンラインモード（チャット機能なし）。役職の配布とGM進行をアプリが担当します。">
+<title>人狼GM | ローカル＆オンライン人狼ゲーム</title>
+<meta name="description" content="人狼ゲーム。1台を回すローカルモードと、部屋コードで遊ぶオンラインモード（全体・人狼・霊界チャット付き）。役職の配布とGM進行をアプリが担当します。">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#12121e;--card:#1e1e32;--card2:#262640;--line:#3a3a5c;--text:#f2f0e9;--muted:#a9a7bd;--accent:#e8b93e;--red:#e05252;--blue:#5aa2e8;--green:#57c785;--purple:#b07fe8}
-html,body{background:var(--bg);color:var(--text);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;min-height:100dvh}
-body{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+:root{--bg:#f5f1e6;--card:#fffdf4;--card2:#f0e9d8;--line:#ddd3ba;--text:#2e2a20;--muted:#655d4a;--accent:#e0a81c;--red:#c93a3a;--blue:#256fae;--green:#237a4c;--purple:#7c4fb5;--danger:#c93a3a;
+--ease-std:cubic-bezier(0.2,0,0,1);--ease-in:cubic-bezier(0.05,0.7,0.1,1);--ease-out:cubic-bezier(0.3,0,0.8,0.15);
+--shadow:0 2px 10px rgba(90,70,20,.10),0 1px 3px rgba(90,70,20,.08)}
+html,body{background:radial-gradient(circle at 85% -5%,#fdf3cf 0,transparent 42%),radial-gradient(rgba(160,130,60,.10) 1px,transparent 1.4px) 0 0/22px 22px,var(--bg);color:var(--text);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;min-height:100dvh}
+body{max-width:640px;margin:0 auto;padding:16px 14px calc(40px + env(safe-area-inset-bottom))}
 h1{font-size:28px;letter-spacing:.04em}
 h2{font-size:20px;margin-bottom:10px}
 h3{font-size:16px;margin-bottom:8px}
 p{line-height:1.7}
 .muted{color:var(--muted);font-size:13px}
 .center{text-align:center}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin:14px 0}
-button{display:block;width:100%;padding:14px;border:none;border-radius:8px;background:var(--accent);color:#191920;font-size:16px;font-weight:700;cursor:pointer;margin-top:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0;box-shadow:var(--shadow)}
+button{display:block;width:100%;min-height:52px;padding:14px;border:none;border-radius:12px;background:linear-gradient(180deg,#f0bc35,var(--accent));color:#241d08;font-size:16px;font-weight:700;cursor:pointer;margin-top:10px;box-shadow:0 2px 6px rgba(160,110,10,.25);transition:transform 100ms var(--ease-in),box-shadow 150ms var(--ease-std),filter 150ms}
+button:active{transform:scale(.97)}
+@media(hover:hover){button:hover{filter:brightness(1.05);transform:translateY(-1px)}button:active{transform:scale(.97)}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 button.sub{background:var(--card2);color:var(--text);border:1px solid var(--line)}
 button.danger{background:var(--red);color:#fff}
 button:disabled{opacity:.4;cursor:default}
 button.small{width:auto;display:inline-block;padding:9px 16px;font-size:14px;margin:6px 4px 0 0}
-input[type=text]{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:4px 0}
+input[type=text]{width:100%;min-height:48px;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:4px 0}
 select{padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px}
-.moon{font-size:52px;text-align:center}
+.moon{font-size:52px;text-align:center;filter:drop-shadow(0 3px 6px rgba(180,120,10,.65));animation:moonFloat 4s ease-in-out infinite}@keyframes moonFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 .role-icon{font-size:64px;text-align:center;margin:10px 0}
 .role-name{font-size:30px;font-weight:800;text-align:center}
 .team{text-align:center;font-weight:700;margin-top:4px}
-.pick{display:block;width:100%;text-align:left;padding:13px 14px;margin-top:8px;background:var(--card2);border:1px solid var(--line);border-radius:8px;color:var(--text);font-size:16px;cursor:pointer}
-.pick.sel{border-color:var(--accent);background:#3a3520}
+.pick{display:block;width:100%;min-height:54px;text-align:left;padding:13px 14px;margin-top:8px;background:var(--card2);border:2px solid var(--line);border-radius:12px;color:var(--text);font-size:16px;cursor:pointer;transition:transform 100ms var(--ease-in),border-color 150ms,background 150ms}
+.pick.sel{border-color:var(--accent);background:#fbeec4;font-weight:700}.pick.sel::after{content:' ✓ 選択中';float:right;color:#8a6408;font-size:13px}
 .pick small{color:var(--muted)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--card2);border:1px solid var(--line);font-size:12px;margin:2px}
 .dead{opacity:.45;text-decoration:line-through}
 .timer{font-size:56px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
 .log{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px;line-height:1.9;max-height:320px;overflow:auto;white-space:pre-wrap}
-.stepper{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.role-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.stepper{display:flex;align-items:center;gap:6px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;min-width:0}
+.stepper>div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stepper:last-child{border-bottom:none}
-.stepper .cnt{display:flex;align-items:center;gap:10px}
-.stepper button{width:40px;height:40px;padding:0;margin:0;font-size:20px}
+.stepper .cnt{display:flex;align-items:center;gap:5px;flex:none}
+.stepper button{width:38px;height:38px;min-height:38px;padding:0;margin:0;font-size:19px;border-radius:10px}
 .hidden{display:none}
 .passname{font-size:26px;font-weight:800;text-align:center;margin:14px 0}
-.warn{background:#3a2020;border:1px solid var(--red);border-radius:8px;padding:12px;font-size:13px;line-height:1.7;margin-top:12px}
+.warn{background:#fdecec;border:1px solid var(--red);border-radius:8px;padding:12px;font-size:13px;line-height:1.7;margin-top:12px}
+.chat-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chat-tabs button{width:auto;flex:1;margin-top:0;padding:9px 6px;font-size:14px;background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+.chat-tabs button.sel{background:var(--accent);color:#191920;border-color:var(--accent)}
+.chat-tabs .badge{background:var(--red);color:#fff;border-radius:99px;padding:0 6px;font-size:11px;margin-left:4px}
+.chat-log{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;height:260px;overflow-y:auto;font-size:14px;line-height:1.6}
+.chat-msg{margin:2px 0;word-break:break-word}
+.chat-msg .who{font-weight:700}
+.chat-msg .when{color:var(--muted);font-size:11px;margin-left:6px}
+.chat-msg.mine .who{color:#9a5b00}
+.chat-row{display:flex;gap:6px;margin-top:8px}
+.chat-row input{flex:1;margin:0}
+.chat-row button{width:auto;margin-top:0;padding:11px 18px}
+.chat-act{display:inline-block;width:auto;min-height:34px;margin:0 0 0 6px;padding:7px 12px;font-size:12px;font-weight:400;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:99px;vertical-align:middle}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes popIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes timerPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes confettiFall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
+section:not(.hidden)>.card{animation:fadeUp 250ms var(--ease-in) both}
+section:not(.hidden)>.card:nth-child(2){animation-delay:40ms}
+section:not(.hidden)>.card:nth-child(3){animation-delay:80ms}
+section:not(.hidden)>.card:nth-child(4){animation-delay:120ms}
+.chat-msg.new{animation:msgIn 150ms var(--ease-in) both}
+#ogNow{transition:background 300ms var(--ease-std),border-color 300ms}
+#ogNow[data-phase="night"]{background:#e6e4f5;border-color:#7c74c9}
+#ogNow[data-phase="morning"]{background:#fdeeda;border-color:#e8933e}
+#ogNow[data-phase="discussion"]{background:#e2f3e7;border-color:var(--green)}
+#ogNow[data-phase="voting"]{background:#fde7e7;border-color:var(--red)}
+#ogNow[data-phase="end"]{background:#fbeec4;border-color:var(--accent)}
+#ogNow.phase-change{animation:popIn 400ms var(--ease-in) both}
+.og-bar{position:sticky;top:8px;z-index:20;display:flex;align-items:center;gap:8px;background:#fffdf4;border:1px solid var(--line);border-radius:14px;padding:8px 12px;box-shadow:var(--shadow);margin:14px 0 0}
+.og-bar button{width:auto;min-height:40px;margin:0;padding:8px 12px;font-size:13px}
+.phase-steps{display:flex;gap:4px;margin-top:10px}
+.phase-steps span{flex:1;text-align:center;font-size:12px;color:var(--muted);padding:6px 2px;border-radius:99px;background:var(--card2);border:1px solid var(--line);transition:background 200ms,color 200ms}
+.phase-steps span.on{background:var(--accent);color:#241d08;font-weight:800;border-color:var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px 5px 5px;border-radius:99px;background:var(--card2);border:1px solid var(--line);font-size:13px;margin:3px}
+.chip .ava{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font-weight:800;font-size:13px;flex:none}
+.chip.me{border-color:var(--accent);background:#fbeec4;font-weight:700}
+#ogRoleIcon{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6d8,#fbeec4);border:2px solid var(--accent);box-shadow:var(--shadow)}
+#ogRoleCard.role-pop{animation:popIn 350ms var(--ease-in) both}
+#ogTimerText.urgent{animation:timerPulse 1s ease-in-out infinite}
+.chat-tabs button.sel[data-ch="wolf"]{background:var(--red);color:#fff;border-color:var(--red)}
+.chat-tabs button.sel[data-ch="dead"]{background:var(--purple);color:#fff;border-color:var(--purple)}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,16px);background:#2e2a20;color:#fff8e6;padding:12px 18px;border-radius:12px;font-size:14px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity 200ms var(--ease-in),transform 200ms var(--ease-in);z-index:99;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.confetti{position:fixed;top:-4vh;width:9px;height:14px;z-index:98;pointer-events:none;animation:confettiFall 1.6s ease-in forwards}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
 <header class="center" style="padding-top:10px">
 <div class="moon">🌕</div>
 <h1>人狼GM</h1>
-<p class="muted">役職の配布とGM（進行）はこのアプリが担当します。<br>ローカル（1台を回す）とオンライン（部屋コード）の2モード。<br>どちらのモードにもチャット機能はありません。</p>
+<p class="muted">役職の配布とGM（進行）はこのアプリが担当します。<br>ローカル（1台を回す）とオンライン（部屋コード）の2モード。<br>オンラインには全体・人狼・霊界のチャットがあります。</p>
 </header>
 
 <!-- SETUP -->
+<div id="toast" role="status" aria-live="polite"></div>
 <section id="scr-setup">
   <div class="card hidden" id="resumeCard" style="border-color:var(--accent)">
     <h2>↩️ 前の部屋が残っています</h2>
@@ -67,9 +123,9 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   </div>
   <div class="card">
     <h2>遊び方を選ぶ</h2>
-    <button id="btnGoOnline" style="background:var(--blue);color:#fff">🌐 オンラインで遊ぶ（チャット機能なし）</button>
+    <button id="btnGoOnline" style="background:var(--blue);color:#fff">🌐 オンラインで遊ぶ（チャット付き）</button>
     <button id="btnGoSearch" style="background:var(--card2);color:var(--text);border:1px solid var(--line)">🔍 部屋を探す（公開ルーム一覧）</button>
-    <p class="muted" style="margin-top:8px">オンラインは部屋コードを共有して参加します。議論は通話や対面でしてください。このゲーム内にチャットはありません。下の設定は、1台を回して遊ぶローカルモード用です。</p>
+    <p class="muted" style="margin-top:8px">オンラインは部屋コードを共有して参加します。議論はゲーム内チャットでできます（通話や対面でもOK）。下の設定は、1台を回して遊ぶローカルモード用です。</p>
   </div>
   <div class="card">
     <h2>① プレイヤー設定</h2>
@@ -109,7 +165,7 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
     <h3 style="margin-top:14px">ゲームの流れ</h3>
     <p>🌙 <b>夜</b>：人狼の襲撃、占いなど、役職の行動をします（初日の夜は占いだけ、しかもランダム白）<br>
     ☀️ <b>朝</b>：昨晩死んだ人が発表されます<br>
-    🗣️ <b>昼</b>：全員で「誰が人狼か」を話し合います（チャット機能はないので、対面や通話で）<br>
+    🗣️ <b>昼</b>：全員で「誰が人狼か」を話し合います（オンラインはゲーム内チャットで、ローカルは対面で）<br>
     🗳️ <b>投票</b>：1人ずつ投票し、いちばん票を集めた人が処刑されます（同票なら処刑なし）<br>
     これを決着まで繰り返します。</p>
     <h3 style="margin-top:14px">勝利条件</h3>
@@ -150,8 +206,8 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 <!-- ONLINE HOME -->
 <section id="scr-online" class="hidden">
   <div class="card">
-    <h2>🌐 オンライン（チャットなし）</h2>
-    <p class="muted">部屋を作るか、友達から教えてもらった4文字の部屋コードで参加します。議論用のチャット機能はありません。DiscordやLINE通話など、別の手段で話してください。</p>
+    <h2>🌐 オンライン（チャット付き）</h2>
+    <p class="muted">部屋を作るか、友達から教えてもらった4文字の部屋コードで参加します。議論はゲーム内の全体チャットでできます。人狼同士は夜だけ人狼チャット、死者は霊界チャットが使えます。</p>
     <h3 style="margin-top:14px">あなたの名前</h3>
     <input type="text" id="onName" maxlength="12" placeholder="名前（12文字まで）">
     <label style="display:block;margin:8px 0;font-size:14px"><input type="checkbox" id="onPublic" checked style="width:auto;margin-right:6px">部屋検索に表示する（公開ルーム）</label>
@@ -172,12 +228,14 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 
 <!-- ONLINE GAME -->
 <section id="scr-ogame" class="hidden">
+  <div class="og-bar"><span>🏠 <b id="ogBarCode"></b></span><span id="ogBarPhase" class="muted" style="flex:1"></span><button class="sub" id="ogCopyCode">📋 コードをコピー</button></div>
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
       <div>部屋 <b style="font-size:21px;letter-spacing:.15em" id="ogRoom"></b></div>
       <div class="muted" id="ogPhase"></div>
     </div>
-    <div id="ogNow" style="margin-top:10px;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:17px;font-weight:700;line-height:1.5"></div>
+    <div id="ogNow" aria-live="polite" style="margin-top:10px;padding:12px;border:2px solid var(--accent);border-radius:12px;font-size:17px;font-weight:700;line-height:1.5"></div>
+    <div class="phase-steps" id="ogSteps"><span data-st="lobby">🏠 ロビー</span><span data-st="night">🌙 夜</span><span data-st="morning">🌅 朝</span><span data-st="discussion">💬 議論</span><span data-st="voting">🗳️ 投票</span></div>
     <div id="ogTimer" class="hidden" style="text-align:center;margin:10px 0">
       <div id="ogTimerText" style="font-size:26px;font-weight:800">⏳ 60秒</div>
       <div style="height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px"><div id="ogTimerBar" style="height:100%;width:100%;background:var(--accent);transition:width .3s linear"></div></div>
@@ -215,6 +273,19 @@ td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   <div class="card">
     <h3>参加者</h3>
     <div id="ogPlayers"></div>
+  </div>
+  <div class="card" id="ogChatCard">
+    <h3>💬 チャット</h3>
+    <p class="muted" style="font-size:12px;margin-bottom:8px">🛡️ NGワードは自動で伏せ字になります。電話番号・メールアドレス・URLは送信できません。</p>
+    <div class="chat-tabs" id="ogChatTabs"></div>
+    <div id="ogChatPinned" class="hidden" style="background:#fbeec4;border:1px solid var(--accent);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px;line-height:1.6"></div>
+    <div class="chat-log" id="ogChatLog"></div>
+    <div id="ogReports" class="hidden" style="background:#fdecec;border:1px solid var(--red);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px;line-height:1.6"></div>
+    <p class="muted hidden" id="ogChatNote" style="margin-top:6px"></p>
+    <div class="chat-row">
+      <input type="text" id="ogChatInput" maxlength="200" placeholder="メッセージ（200文字まで）" autocomplete="off">
+      <button id="ogChatSend">送信</button>
+    </div>
   </div>
   <div class="card">
     <button class="sub" id="ogLogToggle" style="width:100%">📜 経過ログを見る</button>
@@ -343,11 +414,11 @@ const ROLES = {
   haitoku:{name:"背徳者", icon:"😈", team:"fox", teamLabel:"妖狐陣営", color:"#e8933e", desc:"妖狐陣営。妖狐が誰か分かります。妖狐が死ぬと、あなたも道連れで死にます。妖狐が生き残ってゲームが終われば勝利です。占いでは「人狼ではない」と出ます。"},
   fanatic:{name:"狂信者", icon:"👁️", team:"wolf", teamLabel:"人狼陣営", color:"var(--purple)", desc:"人狼陣営。人狼が誰か分かります（人狼側からはあなたが狂信者だと分かりません）。占いでは「人狼ではない」と出ます。"},
   nekomata:{name:"猫又", icon:"🐱", team:"village", teamLabel:"村人陣営", color:"var(--green)", desc:"村人陣営。ゲーム中1回だけ、夜に死んだ人1人を蘇生できます。蘇生は朝に全員へ発表されます。"},
-  teruteru:{name:"てるてる坊主", icon:"🌤️", team:"teruteru", teamLabel:"単独（処刑されたら勝利）", color:"#e8d33e", desc:"昼の投票で処刑されると、あなたの単独勝利でゲームが終わります。人狼に襲撃されて死ぬと負けです。占いでは「人狼ではない」と出ます。"},
+  teruteru:{name:"てるてる坊主", icon:"🌤️", team:"teruteru", teamLabel:"単独（処刑されたら勝利）", color:"#b8860b", desc:"昼の投票で処刑されると、あなたの単独勝利でゲームが終わります。人狼に襲撃されて死ぬと負けです。占いでは「人狼ではない」と出ます。"},
   hunter:{name:"ハンター", icon:"🏹", team:"village", teamLabel:"村人陣営", color:"var(--green)", desc:"追放（処刑・独裁）もしくは襲撃をされて死んだとき、正体を明かして、だれか1人を道連れにできます。"},
   twins:{name:"共有者", icon:"👥", team:"village", teamLabel:"村人陣営", color:"var(--blue)", desc:"共有者同士は、お互いが誰か最初から分かっています。2人で協力しましょう。能力はそれだけです。"},
   dictator:{name:"独裁者", icon:"👑", team:"village", teamLabel:"村人陣営", color:"var(--accent)", desc:"ゲーム中1回だけ、昼の議論の終わりに正体を明かして議論を強制終了させ、独断で1人を追放できます（その日は投票なし）。"},
-  god:{name:"神様", icon:"🌟", team:"god", teamLabel:"単独（最後まで生き残れば勝利）", color:"#e8d33e", desc:"だれがどの役職なのか、すべて知っています。ゲーム終了まで生き残れば単独勝利です。占いでは「人狼ではない」と出ます。"},
+  god:{name:"神様", icon:"🌟", team:"god", teamLabel:"単独（最後まで生き残れば勝利）", color:"#b8860b", desc:"だれがどの役職なのか、すべて知っています。ゲーム終了まで生き残れば単独勝利です。占いでは「人狼ではない」と出ます。"},
   lover:{name:"恋人", icon:"💘", team:"lover", teamLabel:"恋人ペア（2人で生き残れば勝利）", color:"#e86a92", desc:"恋人同士はお互いが分かります。2人ともゲーム終了まで生き残ればペアで単独勝利です。片方が死ぬと、もう片方も道連れで死にます。占いでは「人狼ではない」と出ます。"}
 };
 const ROLE_ORDER = ["wolf","ookami","seer","sage","knight","medium","madman","fanatic","fox","haitoku","nekomata","teruteru","hunter","twins","dictator","god","lover","villager"];
@@ -379,6 +450,12 @@ function aliveWolves(){ return S.players.filter(p=>p.alive && (p.role==="wolf" |
 function aliveNonWolves(){ return S.players.filter(p=>p.alive && p.role!=="wolf" && p.role!=="ookami"); }
 function log(msg, secret){ S.log.push(msg); if(!secret) S.pubLog.push(msg); }
 function $(id){ return document.getElementById(id); }
+let toastTimer=null;
+function toast(msg){ const t=$("toast"); if(!t){return;} t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2600); }
+function confettiOnce(){ if(matchMedia("(prefers-reduced-motion: reduce)").matches) return; const colors=["#e0a81c","#d64545","#2f7fc4","#2e9e63","#8a5fc0"]; for(let i=0;i<50;i++){ const d=document.createElement("div"); d.className="confetti"; d.style.left=(Math.random()*100)+"vw"; d.style.background=colors[i%5]; d.style.animationDelay=(Math.random()*0.4)+"s"; d.style.borderRadius="2px"; document.body.appendChild(d); setTimeout(()=>d.remove(),2400); } }
+const AVA_COLORS=["#c93a3a","#256fae","#237a4c","#7c4fb5","#b57708","#0f766e","#be185d","#4d7c0f"];
+function avaColor(id){ let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))>>>0; return AVA_COLORS[h%AVA_COLORS.length]; }
+function escHtml(x){ return String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function show(id){
   ["scr-setup","scr-pass","scr-role","scr-action","scr-gm","scr-log","scr-end","scr-online","scr-ogame","scr-help"].forEach(s=>$(s).classList.toggle("hidden", s!==id));
   window.scrollTo(0,0);
@@ -401,10 +478,11 @@ function buildNames(){
 function buildRoleConfig(){
   const n = parseInt(pcSel.value,10);
   const box = $("roleConfig"); box.innerHTML="";
+  const grid=document.createElement("div"); grid.className="role-grid"; box.appendChild(grid);
   ROLE_ORDER.forEach(key=>{
     const r=ROLES[key];
     const row=document.createElement("div"); row.className="stepper";
-    row.innerHTML = "<div>"+r.icon+" <b>"+r.name+"</b> <span class='muted'>"+r.teamLabel+"</span></div>";
+    row.innerHTML = "<div title='"+r.teamLabel+"'>"+r.icon+" <b>"+r.name+"</b></div>";
     const cnt=document.createElement("div"); cnt.className="cnt";
     const minus=document.createElement("button"); minus.className="sub"; minus.textContent="−";
     const val=document.createElement("b"); val.textContent=roleCfg[key]; val.style.minWidth="20px"; val.style.textAlign="center";
@@ -412,7 +490,7 @@ function buildRoleConfig(){
     minus.onclick=()=>{ if(roleCfg[key]>0){roleCfg[key]--; val.textContent=roleCfg[key]; updateRoleTotal();} };
     plus.onclick=()=>{ roleCfg[key]++; val.textContent=roleCfg[key]; updateRoleTotal(); };
     cnt.appendChild(minus); cnt.appendChild(val); cnt.appendChild(plus);
-    row.appendChild(cnt); box.appendChild(row);
+    row.appendChild(cnt); grid.appendChild(row);
   });
   updateRoleTotal();
 }
@@ -476,7 +554,7 @@ $("btnStart").onclick=()=>{
   S.options={ firstNightGuard:false, seerFirstRandom:true, timer:parseInt($("optTimer").value,10), knightStreak:$("optKnightStreak").value==="1" };
   const names=[];
   for(let i=0;i<n;i++){ const v=($("name-"+i).value||"").replace(/[<>&"'`]/g,"").trim(); names.push(v||("プレイヤー"+(i+1))); }
-  if(new Set(names).size!==names.length){ alert("名前が重複しています。名前を変えてください。"); return; }
+  if(new Set(names).size!==names.length){ toast("名前が重複しています。名前を変えてください。"); return; }
   const deck=[];
   ROLE_ORDER.forEach(k=>{ for(let i=0;i<roleCfg[k];i++) deck.push(k); });
   // Fisher-Yates shuffle
@@ -964,7 +1042,7 @@ async function loadRooms(){
     box.innerHTML="";
     j.rooms.forEach(r=>{
       const row=document.createElement("div"); row.className="stepper";
-      row.innerHTML="<div>🏠 <b>"+r.host+"</b> さんの部屋 <span class='muted'>（コード "+r.code+"）</span></div><div>👥 "+r.count+"人</div>";
+      row.innerHTML="<div>🏠 <b>"+escHtml(r.host)+"</b> さんの部屋 <span class='muted'>（コード "+escHtml(r.code)+"）</span></div><div>👥 "+(Number(r.count)||0)+"人</div>";
       const b=document.createElement("button"); b.textContent="参加する";
       b.onclick=async()=>{
         const name=$("onName").value.trim(); $("onError").textContent="";
@@ -981,7 +1059,7 @@ let searchDeb=null;
 $("onSearchQ").addEventListener("input",()=>{ clearTimeout(searchDeb); searchDeb=setTimeout(loadRooms,400); });
 function saveSession(){ try{ if(O) localStorage.setItem("jinrou-session", JSON.stringify(O)); }catch(e){} }
 function clearSession(){ try{ localStorage.removeItem("jinrou-session"); }catch(e){} }
-function startOnlinePolling(){ if(O && !O.name) O.name=$("onName").value.trim(); saveSession(); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,5000); }
+function startOnlinePolling(){ if(O && !O.name) O.name=$("onName").value.trim(); saveSession(); $("resumeCard").classList.add("hidden"); show("scr-ogame"); refreshOnline(); if(oTimer)clearInterval(oTimer); oTimer=setInterval(refreshOnline,5000); }
 // 名前を保存して次回自動入力する
 try{ const sn=localStorage.getItem("jinrou-name"); if(sn && !$("onName").value) $("onName").value=sn; }catch(e){}
 $("onName").addEventListener("input",()=>{ try{ localStorage.setItem("jinrou-name", $("onName").value.trim()); }catch(e){} });
@@ -1010,7 +1088,7 @@ $("onName").addEventListener("input",()=>{ try{ localStorage.setItem("jinrou-nam
     }
   };
 })();
-$("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); arClose(); clearSession(); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
+$("ogLeave").onclick=async()=>{ if(oTimer)clearInterval(oTimer); arClose(); clearSession(); $("resumeCard").classList.add("hidden"); if(O){ try{ await post("/api/leave",{room:O.room,pid:O.pid,token:O.token}); }catch(e){} } O=null; show("scr-setup"); };
 function beaconLeave(){ if(O&&navigator.sendBeacon){ try{ navigator.sendBeacon("/api/leave", new Blob([JSON.stringify({room:O.room,pid:O.pid,token:O.token})],{type:"application/json"})); }catch(e){} } }
 window.addEventListener("pagehide",()=>{ arClose(); beaconLeave(); });
 window.addEventListener("beforeunload",()=>{ beaconLeave(); });
@@ -1047,7 +1125,12 @@ function arConnect(){
   const url=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws?room="+encodeURIComponent(O.room)+"&pid="+O.pid+"&token="+O.token;
   try{ arWs=new WebSocket(url); }catch(e){ $("arStatus").textContent="接続できませんでした"; return; }
   arWs.onopen=()=>{ $("arStatus").textContent="接続しました。対戦中！"; arStartLoop(); };
-  arWs.onmessage=(ev)=>{ try{ arPrev=arState; arPrevAt=arStateAt; arState=JSON.parse(ev.data); arStateAt=performance.now(); arUpdateBoard(); }catch(e){} };
+  arWs.onmessage=(ev)=>{ try{ const m=JSON.parse(ev.data);
+    if(m.type==="chat"){ addChatMessage(m.message); return; }
+    if(m.type==="chatPin"){ const t=chatMsgs.find(x=>x.id===m.id&&(x.epoch||0)===m.epoch); if(t){ t.pinned=m.pinned; renderChatLog(); } return; }
+    if(m.type==="chatDelete"){ chatMsgs=chatMsgs.filter(x=>!(x.id===m.id&&(x.epoch||0)===m.epoch)); renderChatLog(); return; }
+    if(m.type!=="arena") return;
+    arPrev=arState; arPrevAt=arStateAt; arState=m; arStateAt=performance.now(); arUpdateBoard(); }catch(e){} };
   arWs.onclose=()=>{ arWs=null; const s=$("arStatus"); if(s) s.textContent="切断されました。再接続します…"; };
   arWs.onerror=()=>{ const s=$("arStatus"); if(s) s.textContent="接続エラー。再試行します…"; };
 }
@@ -1082,9 +1165,17 @@ function arUpdateBoard(){
   const sig=JSON.stringify([arState.phase, (arState.players||[]).map(p=>[p.name,p.score,p.segs?p.segs.length:0]), arState.wins||[]]);
   if(sig===arBoardSig) return; arBoardSig=sig;
   $("arInfo").textContent = arState.phase==="ended" ? (arState.winnerMsg||"") : ("⏱️ 残り "+arState.timeLeft+" 秒　参加者 "+(arState.players||[]).length+"人");
-  $("arBoard").innerHTML =
-    (arState.players||[]).slice().sort((a,b)=>b.score-a.score).map(pl=>"<span class='chip' style='border-color:"+pl.color+"'>🐍 "+pl.name+(O&&pl.name===O.name?"（あなた）":"")+"："+pl.score+"点・長さ"+(pl.segs?pl.segs.length:0)+"</span>").join("")
-    + ((arState.wins&&arState.wins.length)? "<div style='margin-top:6px'>"+arState.wins.map(w=>"🏆 "+w.name+"："+w.wins+"勝").join("　")+"</div>" : "");
+  const board=$("arBoard"); board.innerHTML="";
+  (arState.players||[]).slice().sort((a,b)=>b.score-a.score).forEach(pl=>{
+    const chip=document.createElement("span"); chip.className="chip"; chip.style.borderColor=pl.color||"";
+    chip.textContent="🐍 "+pl.name+(O&&pl.name===O.name?"（あなた）":"")+"："+pl.score+"点・長さ"+(pl.segs?pl.segs.length:0);
+    board.appendChild(chip);
+  });
+  if(arState.wins&&arState.wins.length){
+    const div=document.createElement("div"); div.style.marginTop="6px";
+    div.textContent=arState.wins.map(w=>"🏆 "+w.name+"："+w.wins+"勝").join("　");
+    board.appendChild(div);
+  }
 }
 function arDrawFrame(){
   const cv=$("arCanvas"); if(!cv||!arState) return;
@@ -1160,6 +1251,138 @@ let ogRoleHidden=false, ogPendingVote=null, ogPendingAct=null;
 $("ogRoleHide").onclick=()=>{ ogRoleHidden=!ogRoleHidden; applyRoleHidden(); };
 $("ogRoleDescToggle").onclick=()=>{ const d=$("ogRoleDesc"); d.classList.toggle("hidden"); $("ogRoleDescToggle").textContent=d.classList.contains("hidden")?"役職の説明を見る":"役職の説明を閉じる"; };
 $("ogLogToggle").onclick=()=>{ const d=$("ogLog"); d.classList.toggle("hidden"); $("ogLogToggle").textContent=d.classList.contains("hidden")?"📜 経過ログを見る":"📜 経過ログを閉じる"; };
+// ===== チャット（全体／人狼／霊界） =====
+let chatTab="village", chatMsgs=[], chatSeen=new Set(), chatUnread={}, chatEpoch=null, chatChannels=[], chatIsHost=false, chatReports=[];
+function chatKey(m){ return (m.epoch||0)+":"+m.id; }
+function addChatMessage(m, silent){
+  if(!m) return false;
+  if(chatSeen.has(chatKey(m))){ const t=chatMsgs.find(x=>chatKey(x)===chatKey(m)); if(t && !!t.pinned!==!!m.pinned){ t.pinned=m.pinned; renderChatLog(); } return false; }
+  if(chatEpoch!==null && (m.epoch||0)!==chatEpoch) return false;
+  chatSeen.add(chatKey(m)); chatMsgs.push(m);
+  chatMsgs.sort((a,b)=>a.id-b.id);
+  if(chatMsgs.length>400) chatMsgs=chatMsgs.slice(-400);
+  if(!silent && m.ch!==chatTab && (!O || m.pid!==O.pid)) chatUnread[m.ch]=(chatUnread[m.ch]||0)+1;
+  renderChatTabs(); renderChatLog();
+  return true;
+}
+function renderChatTabs(){
+  const box=$("ogChatTabs"); if(!box) return;
+  box.innerHTML="";
+  chatChannels.forEach(c=>{
+    const b=document.createElement("button");
+    b.className=(c.id===chatTab?"sel":""); b.dataset.ch=c.id;
+    b.textContent=c.label;
+    if(chatUnread[c.id]){ const s=document.createElement("span"); s.className="badge"; s.textContent=chatUnread[c.id]; b.appendChild(s); }
+    b.onclick=()=>{ chatTab=c.id; chatUnread[c.id]=0; renderChatTabs(); renderChatLog(true); updateChatInput(); };
+    box.appendChild(b);
+  });
+}
+function chatActionBtn(label, title, fn){
+  const b=document.createElement("button"); b.className="chat-act"; b.textContent=label; b.title=title;
+  b.onclick=fn; return b;
+}
+async function chatModerate(path, m, confirmMsg){
+  if(confirmMsg && !confirm(confirmMsg)) return;
+  try{ const v=await post(path,{room:O.room,pid:O.pid,token:O.token,msgId:m.id}); renderOnline(v); }
+  catch(e){ toast(e.message); refreshOnline(); }
+}
+function renderPinned(){
+  const box=$("ogChatPinned"); if(!box) return;
+  const pins=chatMsgs.filter(m=>m.ch===chatTab && m.pinned);
+  box.classList.toggle("hidden", !pins.length);
+  box.innerHTML="";
+  pins.forEach(m=>{
+    const row=document.createElement("div");
+    const t=document.createElement("span"); t.textContent="📌 "+m.name+"："+m.text;
+    row.appendChild(t);
+    if(chatIsHost) row.appendChild(chatActionBtn("外す","ピン留めを外す",()=>chatModerate("/api/chat-pin",m)));
+    box.appendChild(row);
+  });
+}
+function renderReports(){
+  const box=$("ogReports"); if(!box) return;
+  box.classList.toggle("hidden", !(chatIsHost && chatReports.length));
+  box.innerHTML="";
+  if(!chatIsHost || !chatReports.length) return;
+  const h=document.createElement("div"); h.style.fontWeight="700";
+  h.textContent="🚩 通報が "+chatReports.length+" 件あります（ホストのみ表示）";
+  box.appendChild(h);
+  chatReports.forEach(r=>{
+    const row=document.createElement("div");
+    const t=document.createElement("span");
+    t.textContent="「"+r.name+"："+r.text+"」への通報"+(r.reason?"（理由："+r.reason+"）":"");
+    row.appendChild(t);
+    row.appendChild(chatActionBtn("削除","このメッセージを削除",()=>chatModerate("/api/chat-delete",{id:r.msgId},"このメッセージを削除しますか？")));
+    box.appendChild(row);
+  });
+}
+let chatLogSig="", chatMaxId=0;
+function renderChatLog(forceScroll){
+  renderPinned(); renderReports();
+  const log=$("ogChatLog"); if(!log) return;
+  const sig=chatTab+"|"+(chatIsHost?1:0)+"|"+chatMsgs.filter(m=>m.ch===chatTab).map(m=>m.id+(m.pinned?"p":"")).join(",");
+  if(sig===chatLogSig && !forceScroll) return;
+  const prevMax=chatMaxId;
+  chatLogSig=sig;
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  log.innerHTML="";
+  const list=chatMsgs.filter(m=>m.ch===chatTab);
+  if(!list.length){ const p=document.createElement("p"); p.className="muted"; p.textContent="まだメッセージはありません。"; log.appendChild(p); }
+  list.forEach(m=>{
+    const row=document.createElement("div"); row.className="chat-msg"+(O&&m.pid===O.pid?" mine":"")+((prevMax&&m.id>prevMax)?" new":""); chatMaxId=Math.max(chatMaxId,m.id);
+    const who=document.createElement("span"); who.className="who"; who.textContent=m.name;
+    const when=document.createElement("span"); when.className="when";
+    when.textContent=(m.day?m.day+"日目 ":"")+new Date(m.ts).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
+    const body=document.createElement("span"); body.textContent=" "+m.text;
+    row.appendChild(who); row.appendChild(when); row.appendChild(body);
+    if(m.pinned){ const pin=document.createElement("span"); pin.textContent=" 📌"; row.appendChild(pin); }
+    if(chatIsHost){
+      row.appendChild(chatActionBtn(m.pinned?"📌外す":"📌","ピン留め"+(m.pinned?"を外す":"する（チャンネルごと5件まで）"),()=>chatModerate("/api/chat-pin",m)));
+      row.appendChild(chatActionBtn("🗑","このメッセージを削除",()=>chatModerate("/api/chat-delete",m,"このメッセージを削除しますか？")));
+    } else if(!O || m.pid!==O.pid){
+      row.appendChild(chatActionBtn("🚩","ホストに通報する",async()=>{
+        const reason=prompt("通報の理由（任意・100文字まで）。ホストにだけ届きます。","");
+        if(reason===null) return;
+        try{ const r=await post("/api/chat-report",{room:O.room,pid:O.pid,token:O.token,msgId:m.id,reason});
+          toast(r.message||"通報しました"); }
+        catch(e){ toast(e.message); }
+      }));
+    }
+    log.appendChild(row);
+  });
+  if(forceScroll || nearBottom) log.scrollTop=log.scrollHeight;
+}
+function updateChatInput(){
+  const c=chatChannels.find(x=>x.id===chatTab);
+  const inp=$("ogChatInput"), btn=$("ogChatSend"), note=$("ogChatNote");
+  const can=!!(c&&c.canSend);
+  inp.disabled=!can; btn.disabled=!can;
+  inp.placeholder=can?({village:"💬 全体チャットに送信…",wolf:"🐺 人狼チャットに送信（人狼だけに見えます）…",dead:"👻 霊界チャットに送信（死者だけに見えます）…"}[chatTab]||"メッセージ（200文字まで）"):"今はこのチャンネルに書き込めません";
+  note.textContent=c&&c.note?c.note:"";
+  note.classList.toggle("hidden", !(c&&c.note));
+}
+function renderChat(v){
+  if(chatEpoch===null || (v.chatEpoch||0)!==chatEpoch){
+    chatEpoch=v.chatEpoch||0; chatMsgs=[]; chatSeen=new Set(); chatUnread={}; chatLogSig=""; chatMaxId=0;
+  }
+  chatChannels=v.chatChannels||[];
+  chatIsHost=!!v.isHost; chatReports=v.reports||[];
+  if(!chatChannels.some(c=>c.id===chatTab)) chatTab=chatChannels.length?chatChannels[0].id:"village";
+  (v.chat||[]).forEach(m=>addChatMessage(m));
+  renderChatTabs(); renderChatLog(); updateChatInput();
+}
+async function sendChat(){
+  const inp=$("ogChatInput"); const text=inp.value.trim();
+  if(!text || !O) return;
+  $("ogChatSend").disabled=true;
+  try{
+    const v=await post("/api/chat",{room:O.room,pid:O.pid,token:O.token,ch:chatTab,text});
+    inp.value=""; renderOnline(v); renderChatLog(true); inp.focus(); if(v.chatCensored) toast("NGワードを伏せ字にして送信しました");
+  }catch(e){ toast(e.message); refreshOnline(); }
+  finally{ updateChatInput(); }
+}
+$("ogChatSend").onclick=sendChat;
+$("ogChatInput").addEventListener("keydown",e=>{ if(e.key==="Enter" && !e.isComposing){ e.preventDefault(); sendChat(); } });
 function applyRoleHidden(){
   $("ogRoleBody").style.display=ogRoleHidden?"none":"flex";
   $("ogRoleMore").style.display=ogRoleHidden?"none":"";
@@ -1172,7 +1395,7 @@ setInterval(()=>{
   const left=Math.max(0, Math.ceil((window._ogTimer-Date.now())/1000));
   el.classList.remove("hidden");
   $("ogTimerText").textContent=window._ogTimerLabel+" 残り "+left+"秒";
-  $("ogTimerText").style.color = left<=10 ? "var(--danger)" : "";
+  $("ogTimerText").style.color = left<=10 ? "var(--danger)" : ""; $("ogTimerText").classList.toggle("urgent", left<=10);
   $("ogTimerBar").style.width=Math.min(100,left/(window._ogTimerTotal||60)*100)+"%";
   $("ogTimerBar").style.background = left<=10 ? "var(--danger)" : "var(--accent)";
 },500);
@@ -1181,11 +1404,15 @@ function renderOnline(v){
   else if(v.phase==="voting"&&v.voteEndsAt){ window._ogTimer=v.voteEndsAt; window._ogTimerLabel="🗳️ 投票"; window._ogTimerTotal=60; }
   else if(v.phase==="hunterShot"&&v.shotEndsAt){ window._ogTimer=v.shotEndsAt; window._ogTimerLabel="🏹 道連れ選択"; window._ogTimerTotal=60; }
   else window._ogTimer=null;
-  $("ogRoom").textContent=v.room;
+  $("ogRoom").textContent=v.room; $("ogBarCode").textContent=v.room;
   const phaseLabel={lobby:"ロビー：参加者を待っています",night:v.day+"日目の夜",morning:v.day+"日目の朝",discussion:v.day+"日目の議論",voting:v.day+"日目の投票",voteResult:v.day+"日目の投票結果",hunterShot:"ハンターの道連れ",end:"ゲーム終了"};
-  $("ogPhase").textContent=phaseLabel[v.phase]||v.phase;
+  $("ogPhase").textContent=phaseLabel[v.phase]||v.phase; $("ogBarPhase").textContent=phaseLabel[v.phase]||v.phase;
+  $("ogNow").dataset.phase=v.phase;
+  document.querySelectorAll("#ogSteps span").forEach(el=>el.classList.toggle("on", el.dataset.st===v.phase || (v.phase==="voteResult"&&el.dataset.st==="voting") || (v.phase==="hunterShot"&&el.dataset.st==="morning")));
+  if(OG.lastPhase!==undefined && OG.lastPhase!==v.phase){ const n=$("ogNow"); n.classList.remove("phase-change"); void n.offsetWidth; n.classList.add("phase-change"); if(v.phase==="end") confettiOnce(); if(navigator.vibrate) navigator.vibrate(30); }
+  OG.lastPhase=v.phase;
   // role
-  if(v.myRole){ $("ogRoleIcon").textContent=ROLE_ICONS[v.myRole]; $("ogRoleName").textContent=v.myRoleName; $("ogRoleTeam").textContent=({"wolf":"人狼陣営","ookami":"人狼陣営","madman":"人狼陣営","fanatic":"人狼陣営","fox":"妖狐陣営","haitoku":"妖狐陣営","teruteru":"単独（処刑されたら勝利）","god":"単独（最後まで生き残れば勝利）","lover":"恋人ペア（2人で生き残れば勝利）"})[v.myRole]||"村人陣営";
+  if(v.myRole){ if(OG.lastRole!==v.myRole){ OG.lastRole=v.myRole; const rc=$("ogRoleCard"); rc.classList.remove("role-pop"); void rc.offsetWidth; rc.classList.add("role-pop"); } $("ogRoleIcon").textContent=ROLE_ICONS[v.myRole]; $("ogRoleName").textContent=v.myRoleName; $("ogRoleTeam").textContent=({"wolf":"人狼陣営","ookami":"人狼陣営","madman":"人狼陣営","fanatic":"人狼陣営","fox":"妖狐陣営","haitoku":"妖狐陣営","teruteru":"単独（処刑されたら勝利）","god":"単独（最後まで生き残れば勝利）","lover":"恋人ペア（2人で生き残れば勝利）"})[v.myRole]||"村人陣営";
     let ex=""; if(v.wolfMates&&v.wolfMates.length) ex="仲間の人狼："+v.wolfMates.join("、");
     if(v.seerHistory&&v.seerHistory.length) ex+=" 🔮 占い履歴："+v.seerHistory.map(r=>r.day+"日目 "+r.targetName+"＝「"+(r.isWolf?"人狼":"人狼ではない")+"」").join("、");
     else if(v.seerResult) ex+=" 🔮 最新の占い："+v.seerResult.targetName+" は「"+(v.seerResult.isWolf?"人狼":"人狼ではない")+"」（"+v.seerResult.day+"日目）";
@@ -1203,13 +1430,13 @@ function renderOnline(v){
   // messages
   let msg="";
   if(v.phase==="lobby") msg="<p><b>やること：</b>① この部屋コードを友達に教える → ② 全員が入ったらホストが「ゲーム開始」を押す → ③ 役職が配られます。</p><p style='margin-top:6px'>現在の参加者：<b>"+v.players.length+"人</b>"+(v.players.length<4?"（開始には4人以上必要。あと"+(4-v.players.length)+"人）":"（開始できます）")+"</p><p class='muted' style='margin-top:6px'>ハウスルール：初日の夜は占いだけ（ランダム白）です。</p>";
-  if(v.phase==="night") msg="<p>夜です。"+(v.nightLeft!==null&&v.nightLeft!==undefined?"あと <b>"+v.nightLeft+"秒</b> で朝になります（夜はタイマー制です）。":"")+"</p><p style='margin-top:4px'>"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":(v.waitInfo||"あなたに夜の行動はありません。朝まで待ってください。"))+"</p>";
-  if(v.phase==="morning") msg="<p style='font-size:17px'>"+v.morningMsg+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
-  if(v.phase==="discussion") msg="<p>議論してください。チャット機能はないので、通話や対面で話してください。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
-  if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
-  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「投票スキップ」も選べます（投票スキップが過半数を超えると処刑はスキップ）。<b>投票の操作をしなかった人は、翌朝に孤独死します（投票がスキップされた日は除く）。</b>":(v.myVote===-1?"あなたは投票スキップしました。":(v.waiting||"投票済みです。")))+"</p>"+(v.voteLeft!==null&&v.voteLeft!==undefined?"<p class='muted' style='margin-top:4px'>⏱️ あと "+v.voteLeft+" 秒で投票が締め切られます（タイマー制）</p>":"")+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.join("、")+" さんの投票待ちです</p>":"");
-  if(v.phase==="voteResult") msg="<p>"+v.voteDetail+"</p><p style='font-size:17px;margin-top:6px'>"+v.voteMsg+"</p>";
-  if(v.phase==="end") msg="<p style='font-size:19px'><b>"+(({village:"🎉 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",fox:"🦊 妖狐陣営の勝利！",teruteru:"🌤️ てるてる坊主の単独勝利！",god:"🌟 神様の単独勝利！",lover:"💘 恋人ペアの勝利！"})[v.winner]||"ゲーム終了")+"</b></p><p>"+v.endReason+"</p>"+(v.allRoles?"<table>"+v.allRoles.map(r=>"<tr><td>"+r.name+"</td><td>"+r.role+"</td><td>"+(r.alive?"生存":"死亡")+"</td></tr>").join("")+"</table>":"");
+  if(v.phase==="night") msg="<p>夜です。"+(v.nightLeft!==null&&v.nightLeft!==undefined?"あと <b>"+(Number(v.nightLeft)||0)+"秒</b> で朝になります（夜はタイマー制です）。":"")+"</p><p style='margin-top:4px'>"+(v.action?"<b>あなたの番です。</b>下のボタンから行動を選んでください。":escHtml(v.waitInfo||"あなたに夜の行動はありません。朝まで待ってください。"))+"</p>";
+  if(v.phase==="morning") msg="<p style='font-size:17px'>"+escHtml(v.morningMsg)+"</p><p class='muted'>ホストが次へ進めると議論が始まります。</p>";
+  if(v.phase==="discussion") msg="<p>議論してください。下の全体チャットで話し合えます。ホストが投票に進めます。</p>"+(v.action&&v.action.type==="dictator"?"<p>👑 あなたは独裁者です。下のボタンから能力を使えます（使うと議論は終わります）。</p>":"");
+  if(v.phase==="hunterShot") msg="<p>"+(v.action?"あなたはハンターです。道連れにする人を選んでください。":escHtml(v.waitInfo||"ハンターが道連れを選んでいます…"))+"</p>";
+  if(v.phase==="voting") msg="<p>"+(v.action?"<b>あなたの番です。</b>処刑したい人を選んで投票してください。「投票スキップ」も選べます（投票スキップが過半数を超えると処刑はスキップ）。<b>投票の操作をしなかった人は、翌朝に孤独死します（投票がスキップされた日は除く）。</b>":(v.myVote===-1?"あなたは投票スキップしました。":escHtml(v.waiting||"投票済みです。")))+"</p>"+(v.voteLeft!==null&&v.voteLeft!==undefined?"<p class='muted' style='margin-top:4px'>⏱️ あと "+(Number(v.voteLeft)||0)+" 秒で投票が締め切られます（タイマー制）</p>":"")+(v.waitingFor&&v.waitingFor.length?"<p class='muted' style='margin-top:6px'>⏳ あと "+v.waitingFor.map(escHtml).join("、")+" さんの投票待ちです</p>":"");
+  if(v.phase==="voteResult") msg="<p>"+escHtml(v.voteDetail)+"</p><p style='font-size:17px;margin-top:6px'>"+escHtml(v.voteMsg)+"</p>";
+  if(v.phase==="end") msg="<p style='font-size:19px'><b>"+(({village:"🎉 村人陣営の勝利！",wolf:"🐺 人狼陣営の勝利！",fox:"🦊 妖狐陣営の勝利！",teruteru:"🌤️ てるてる坊主の単独勝利！",god:"🌟 神様の単独勝利！",lover:"💘 恋人ペアの勝利！"})[v.winner]||"ゲーム終了")+"</b></p><p>"+escHtml(v.endReason)+"</p>"+(v.allRoles?"<table>"+v.allRoles.map(r=>"<tr><td>"+escHtml(r.name)+"</td><td>"+escHtml(r.role)+"</td><td>"+(r.alive?"生存":"死亡")+"</td></tr>").join("")+"</table>":"");
   if(!v.myAlive && v.phase!=="lobby" && v.phase!=="end") msg+="<p class='muted'>あなたは死亡しています。終わるまで見守ってください。</p>";
   $("ogMsg").innerHTML=msg;
   // actions
@@ -1243,7 +1470,7 @@ function renderOnline(v){
       const ok=document.createElement("button"); ok.textContent="✔ この内容で投票する";
       ok.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
         try{ const nv=await post("/api/vote",{room:v.room,pid:O.pid,token:O.token,target:ogPendingVote.id}); ogPendingVote=null; renderOnline(nv); }
-        catch(e){ alert(e.message); ogPendingVote=null; refreshOnline(); } };
+        catch(e){ toast(e.message); ogPendingVote=null; refreshOnline(); } };
       const cancel=document.createElement("button"); cancel.className="sub"; cancel.textContent="選び直す";
       cancel.onclick=()=>{ ogPendingVote=null; renderOnline(v); };
       cf.appendChild(ok); cf.appendChild(cancel);
@@ -1260,7 +1487,7 @@ function renderOnline(v){
     const ok=document.createElement("button"); ok.textContent="✔ この内容で決定する";
     ok.onclick=async()=>{ box.querySelectorAll("button").forEach(x=>x.disabled=true);
       try{ const nv=await post(ogPendingAct.type==="dictator"?"/api/dictate":(ogPendingAct.type==="hunter"?"/api/hunter":"/api/night"),{room:v.room,pid:O.pid,token:O.token,target:ogPendingAct.id}); ogPendingAct=null; renderOnline(nv); }
-      catch(e){ alert(e.message); ogPendingAct=null; refreshOnline(); } };
+      catch(e){ toast(e.message); ogPendingAct=null; refreshOnline(); } };
     const cancel=document.createElement("button"); cancel.className="sub"; cancel.textContent="選び直す";
     cancel.onclick=()=>{ ogPendingAct=null; renderOnline(v); };
     cf.appendChild(ok); cf.appendChild(cancel);
@@ -1271,7 +1498,7 @@ function renderOnline(v){
       const rb=document.createElement("button"); rb.textContent="🔁 同じメンバーでもう一試合する（ロビーに戻る）";
       rb.onclick=async()=>{ rb.disabled=true;
         try{ const nv=await post("/api/rematch",{room:v.room,pid:O.pid,token:O.token}); renderOnline(nv); }
-        catch(e){ alert(e.message); refreshOnline(); } };
+        catch(e){ toast(e.message); refreshOnline(); } };
       box.appendChild(rb);
     } else {
       const rp=document.createElement("p"); rp.className="muted"; rp.textContent="ホストが「もう一試合」を押すと、同じメンバーで続けて遊べます。";
@@ -1306,8 +1533,9 @@ function renderOnline(v){
       $("ogConfigBody").innerHTML=html;
       const kb=document.createElement("button"); kb.className="sub"; kb.style.margin="6px 0";
       kb.textContent="🛡️ 騎士の連続ガード："+(v.knightStreak?"あり（同じ人を守り続けられます）":"なし（同じ人は2晩連続で守れません）")+"［切り替え］";
-      kb.onclick=async()=>{ try{ const r=await post("/api/config",{room:v.room,pid:O.pid,token:O.token,knightStreak:!v.knightStreak}); renderOnline(r); }catch(e){ alert(e.message); } };
+      kb.onclick=async()=>{ try{ const r=await post("/api/config",{room:v.room,pid:O.pid,token:O.token,knightStreak:!v.knightStreak}); renderOnline(r); }catch(e){ toast(e.message); } };
       $("ogConfigBody").appendChild(kb);
+      const grid=document.createElement("div"); grid.className="role-grid"; $("ogConfigBody").appendChild(grid);
       ONLINE_ROLE_KEYS.forEach(k=>{
         const row=document.createElement("div"); row.className="stepper";
         row.innerHTML="<div>"+ROLE_ICONS[k]+" <b>"+ROLE_NAMES[k]+"</b></div>";
@@ -1315,11 +1543,11 @@ function renderOnline(v){
         const minus=document.createElement("button"); minus.className="sub"; minus.textContent="−";
         const val=document.createElement("b"); val.textContent=cfg[k]||0; val.style.minWidth="20px"; val.style.textAlign="center";
         const plus=document.createElement("button"); plus.className="sub"; plus.textContent="＋";
-        const send=async(nv)=>{ const nc=Object.assign({},cfg); nc[k]=nv; try{ const r=await post("/api/config",{room:v.room,pid:O.pid,token:O.token,cfg:nc}); renderOnline(r); }catch(e){ alert(e.message); } };
+        const send=async(nv)=>{ const nc=Object.assign({},cfg); nc[k]=nv; try{ const r=await post("/api/config",{room:v.room,pid:O.pid,token:O.token,cfg:nc}); renderOnline(r); }catch(e){ toast(e.message); } };
         minus.onclick=()=>{ if((cfg[k]||0)>0) send((cfg[k]||0)-1); };
         plus.onclick=()=>{ send((cfg[k]||0)+1); };
         cnt.appendChild(minus); cnt.appendChild(val); cnt.appendChild(plus); row.appendChild(cnt);
-        $("ogConfigBody").appendChild(row);
+        grid.appendChild(row);
       });
     } else {
       $("ogConfigBody").innerHTML="<p>"+ONLINE_ROLE_KEYS.filter(k=>cfg[k]).map(k=>"<span class='chip'>"+ROLE_ICONS[k]+" "+ROLE_NAMES[k]+"×"+cfg[k]+"</span>").join("")+"</p><p class='muted'>合計 "+total+" / "+v.players.length+"人。ホストが開始するのを待っています。</p><p class='muted'>🛡️ 騎士の連続ガード："+(v.knightStreak?"あり":"なし")+"</p>";
@@ -1336,21 +1564,24 @@ function renderOnline(v){
   else if(v.action) now="👉 あなたの番です！下のボタンから選んでください";
   else if(v.phase==="night") now="🌙 夜です"+(v.nightLeft!==null&&v.nightLeft!==undefined?"。あと "+v.nightLeft+" 秒で朝になります":"")+(v.action?"。あなたの行動を選んでください":"");
   else if(v.phase==="morning") now = v.isHost ? "👉 朝の結果を確認したら「議論を始める」を押してください" : "⏳ ホストが議論を始めるのを待っています";
-  else if(v.phase==="discussion") now="🗣️ 通話や対面で議論してください"+(v.isHost?"。話し終わったら「投票を始める」を押してください":"");
+  else if(v.phase==="discussion") now="🗣️ 全体チャットで議論してください"+(v.isHost?"。話し終わったら「投票を始める」を押してください":"");
   else if(v.phase==="voting") now="🗳️ 投票中"+(v.voteLeft!==null&&v.voteLeft!==undefined?"。あと "+v.voteLeft+" 秒で締め切り":"")+(v.action?"。投票先を選んでください":"");
   else if(v.phase==="voteResult") now = v.isHost ? "👉 結果を確認したら「次の夜へ進む」を押してください" : "⏳ ホストが次へ進めるのを待っています";
   else if(v.phase==="hunterShot") now="🏹 ハンターが道連れを選んでいます";
   else if(v.phase==="end") now="🏁 ゲーム終了です";
   $("ogNow").textContent=now;
-  $("ogPlayers").innerHTML=v.players.map(p=>"<span class='chip "+(p.alive?"":"dead")+"'>"+(p.alive?"🟢":"💀")+" "+p.name+(p.host?"（ホスト）":"")+(p.left?" 📴退出":(p.idle&&v.phase!=="lobby"?" 😴応答なし":""))+"</span>").join("");
+  $("ogPlayers").innerHTML=v.players.map(p=>"<span class='chip "+(O&&p.id===O.pid?"me":"")+"' style='"+(p.alive?"":"opacity:.55")+"'><span class='ava' style='background:"+avaColor(p.id)+"'>"+escHtml((p.name||"?").slice(0,1))+"</span>"+(p.alive?"":"💀")+escHtml(p.name)+(p.host?" 👑":"")+(O&&p.id===O.pid?"（あなた）":"")+(p.left?" 📴退出":(p.idle&&v.phase!=="lobby"?" 😴応答なし":""))+"</span>").join("");
   $("ogLog").textContent=(v.publicLog||[]).join("\n");
   const showDg = v.myAlive===false && v.phase!=="lobby" && v.phase!=="end";
   $("ogDeadGame").classList.toggle("hidden", !showDg);
-  if(showDg) arConnect(); else arClose();
+  renderChat(v);
+  arConnect(); // チャット受信用に常時接続（霊界アリーナ参加はサーバー側で死者のみ）
 }
-$("ogStart").onclick=async()=>{ try{ const v=await post("/api/start",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ alert(e.message); } };
-$("ogAdvance").onclick=async()=>{ try{ const v=await post("/api/advance",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ alert(e.message); } };
+$("ogCopyCode").onclick=async()=>{ const code=(O&&O.room)||$("ogRoom").textContent; try{ await navigator.clipboard.writeText(code); toast("部屋コード "+code+" をコピーしました"); }catch(e){ toast("部屋コードは "+code+" です"); } };
+$("ogStart").onclick=async()=>{ try{ const v=await post("/api/start",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ toast(e.message); } };
+$("ogAdvance").onclick=async()=>{ try{ const v=await post("/api/advance",{room:O.room,pid:O.pid,token:O.token}); renderOnline(v); }catch(e){ toast(e.message); } };
 
 </script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "2ebbe5653b6d48cbb2184d3127fb109c"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
