@@ -1,7 +1,8 @@
-// 人狼GM - online worker (no chat feature by design)
+// 人狼GM - online worker
 // Rooms are handled by a Durable Object per room code.
-// Only game actions travel over the network: join, start, night actions, votes.
-// There is intentionally NO endpoint that accepts free-text messages.
+// Game actions (join, start, night actions, votes) plus in-room chat.
+// Chat channels: village (全体・昼とロビーのみ生存者が送信可),
+// wolf (人狼・夜のみ), dead (霊界・死者のみ). 収益ゼロ運営が前提。
 const ROLE_DEFS = {
   wolf:{name:"人狼"}, ookami:{name:"大狼"}, madman:{name:"狂人"}, seer:{name:"占い師"}, sage:{name:"賢者"},
   knight:{name:"騎士"}, medium:{name:"霊媒師"}, villager:{name:"村人"},
@@ -19,6 +20,58 @@ function defaultRoles(n){
 }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function token(){ return crypto.randomUUID().replace(/-/g,""); }
+
+// ===== チャット検閲 =====
+// 方針: 暴言・差別・性的表現はサーバー側で伏せ字化（全員に同じ文面が届く）。
+// 電話番号・メール・URLは個人情報/外部誘導として送信自体をブロックし理由を返す。
+// ゲーム進行語（殺す・吊る・噛む・処刑など）は対象にしない。
+const NG_WORDS=[
+  // 暴言・脅迫
+  "死ね","しねよ","くたばれ","消えろ","うせろ","ぶっ殺す","殺してやる","てめえ","てめぇ","きさま","貴様",
+  "ふざけんな","ざけんな","くそが","くそやろう","ばかやろう","馬鹿野郎","あほんだら","どあほ","うんこ",
+  // 差別表現
+  "きちがい","気違い","きちげえ","めくら","つんぼ","ちんば","黒んぼ","くろんぼ","土人","ひにん","非人","ニガー",
+  // 性的表現・勧誘
+  "ちんこ","ちんぽ","まんこ","おまんこ","きんたま","金玉","陰茎","陰部","包茎","射精","自慰","おなにー",
+  "せっくす","強姦","れいぷ","童貞","処女","売春","援交","ぱぱかつ","ままかつ","出会い系","おっぱい","へんたい","変態","ちかん","痴漢","すけべ",
+  // 自殺の煽り
+  "自殺しろ","首を吊れ","りすとかっと",
+];
+const NG_EXACT=["エロ"]; // かな変換すると「増えろ」等に誤爆するため表記固定
+const NG_EN=["fuck","fucking","shit","bitch","bastard","asshole","dick","pussy","cunt","whore","slut","porn","nigger","nigga","faggot","retard"];
+const SMALL_KANA={"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゃ":"や","ゅ":"ゆ","ょ":"よ","っ":"つ","ゎ":"わ"};
+function ngPattern(word){
+  const parts=[...word].map(ch=>{
+    let cls=ch.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    const code=ch.codePointAt(0);
+    if(code>=0x3041&&code<=0x3096){ // ひらがな→カタカナ・小書きも許容
+      const kata=String.fromCodePoint(code+0x60);
+      const small=Object.keys(SMALL_KANA).find(k=>SMALL_KANA[k]===ch);
+      cls="["+ch+kata+(small||"")+"]";
+    }
+    return cls;
+  });
+  return new RegExp(parts.join("[\\s・._\\-ー~]*"),"gi");
+}
+const NG_REGEXES=[/[しシ][\s・._\-~]+[ねネ]/g, // 「し・ね」等の区切り回避（「もしね」誤爆回避のため区切り必須）
+  ...NG_WORDS.map(ngPattern),
+  ...NG_EXACT.map(w=>new RegExp(w,"g")),
+  ...NG_EN.map(w=>new RegExp("\\b"+w+"\\b","gi"))];
+function censorText(text){
+  let out=String(text).normalize("NFKC"), hit=false;
+  for(const re of NG_REGEXES){ re.lastIndex=0; if(re.test(out)){ hit=true; re.lastIndex=0; out=out.replace(re,"＊＊＊"); } }
+  return {text:out, censored:hit};
+}
+function hasPersonalInfo(text){
+  const t=String(text).normalize("NFKC");
+  if(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(t)) return true; // メール
+  if(/(https?:\/\/|www\.)[^\s]+/i.test(t)) return true; // URL
+  if(/\b[a-z0-9-]+\.(com|net|org|jp|io|gg|me|tv|xyz|info|site|online)\b/i.test(t)) return true; // スキームなしドメイン
+  if(/(?:\+81[-\s]?|0)(?:\d[-\s]?){8,9}\d/.test(t)) return true; // 電話番号（0始まり10〜11桁）
+  return false;
+}
+function nameAllowed(name){ return !hasPersonalInfo(name) && !censorText(name).censored; }
+
 function json(obj, status){ return new Response(JSON.stringify(obj), {status:status||200, headers:{"content-type":"application/json; charset=utf-8"}}); }
 
 export class RoomDO {
@@ -67,6 +120,61 @@ export class RoomDO {
     return cand[Math.floor(Math.random()*cand.length)].id;
   }
   gone(p){ return !!p.left || (Date.now()-(p.lastSeen||0)>60000); } // 退出 or 60秒応答なし（ブラウザを閉じた等）
+  isWolfRole(p){ return p && (p.role==="wolf" || p.role==="ookami"); }
+  // チャット: 閲覧可否。全体は全員、人狼は人狼のみ（終了後は公開）、霊界は死者のみ（終了後は公開）
+  canSeeChat(me, m){
+    if(!me) return false;
+    if(m.ch==="village") return true;
+    if(this.data.phase==="end") return true;
+    if(m.ch==="wolf") return this.isWolfRole(me);
+    if(m.ch==="dead") return !me.alive && this.data.phase!=="lobby";
+    return false;
+  }
+  // チャット: 送信可否と理由。夜・投票中は全体チャット沈黙、死者は全体に書けない（情報漏洩防止）
+  chatSendCheck(me, ch){
+    const d=this.data;
+    if(ch==="village"){
+      if(d.phase==="end") return {ok:true};
+      if(!me.alive && d.phase!=="lobby") return {ok:false, reason:"死亡中は全体チャットに書き込めません（霊界チャットを使ってください）"};
+      if(["lobby","morning","discussion","voteResult"].includes(d.phase)) return {ok:true};
+      if(d.phase==="night") return {ok:false, reason:"夜は全体チャットで話せません"};
+      if(d.phase==="voting") return {ok:false, reason:"投票中は全体チャットで話せません"};
+      return {ok:false, reason:"今は全体チャットで話せません"};
+    }
+    if(ch==="wolf"){
+      if(!this.isWolfRole(me)) return {ok:false, reason:"人狼チャットは人狼だけが使えます"};
+      if(!me.alive) return {ok:false, reason:"死亡中は人狼チャットに書き込めません"};
+      if(d.phase!=="night") return {ok:false, reason:"人狼チャットは夜だけ使えます"};
+      return {ok:true};
+    }
+    if(ch==="dead"){
+      if(d.phase==="lobby") return {ok:false, reason:"霊界チャットはゲーム開始後です"};
+      if(me.alive && d.phase!=="end") return {ok:false, reason:"霊界チャットは死者だけが使えます"};
+      return {ok:true};
+    }
+    return {ok:false, reason:"チャンネルが不正です"};
+  }
+  chatChannels(me){
+    const d=this.data, out=[];
+    const defs=[["village","💬 全体"],["wolf","🐺 人狼"],["dead","👻 霊界"]];
+    for(const [id,label] of defs){
+      // 見えないチャンネルはタブ自体を出さない（人狼タブの有無で役職が漏れないよう、終了後は全員に公開）
+      const visible = id==="village" || d.phase==="end" || (id==="wolf" && this.isWolfRole(me)) || (id==="dead" && !me.alive && d.phase!=="lobby");
+      if(!visible) continue;
+      const chk=this.chatSendCheck(me,id);
+      out.push({id,label,canSend:chk.ok,note:chk.ok?"":chk.reason});
+    }
+    return out;
+  }
+  broadcastChat(m){ this.broadcastChatEvent(m,{type:"chat", message:m}); }
+  broadcastChatEvent(m, payload){
+    const msg=JSON.stringify(payload);
+    for(const ws of this.state.getWebSockets()){
+      const pid=Number(this.state.getTags(ws)[0]);
+      const p=this.data.players.find(x=>x.id===pid);
+      if(p && this.canSeeChat(p,m)){ try{ ws.send(msg); }catch(e){} }
+    }
+  }
   recordSeer(seerId, entry){ const d=this.data; d.seerResults[seerId]=entry; d.seerHistory=d.seerHistory||{}; (d.seerHistory[seerId]=d.seerHistory[seerId]||[]).push(entry); }
   recordSage(sageId, entry){ const d=this.data; d.sageResults=d.sageResults||{}; d.sageResults[sageId]=entry; d.sageHistory=d.sageHistory||{}; (d.sageHistory[sageId]=d.sageHistory[sageId]||[]).push(entry); }
   recordMedium(entry){ const d=this.data; d.mediumHistory=d.mediumHistory||{}; d.players.filter(p=>p.role==="medium").forEach(m=>{ (d.mediumHistory[m.id]=d.mediumHistory[m.id]||[]).push(entry); }); const med=d.players.find(p=>p.role==="medium"); if(med) d.mediumResult={forId:med.id, targetName:entry.targetName, isWolf:entry.isWolf, day:entry.day}; }
@@ -258,12 +366,14 @@ export class RoomDO {
       orbs:a.orbs, timeLeft:Math.ceil(a.ticksLeft/10), phase:a.phase, winnerMsg:a.winnerMsg,
       wins:Object.entries(a.wins).map(([id,n])=>({name:(this.data.players.find(p=>p.id===Number(id))||{}).name||"?", wins:n})).sort((x,y)=>y.wins-x.wins)
     });
-    for(const ws of this.state.getWebSockets()){ try{ ws.send(msg); }catch(e){} }
+    for(const ws of this.state.getWebSockets()){
+      const pid=Number(this.state.getTags(ws)[0]);
+      if(a.players[pid]){ try{ ws.send(msg); }catch(e){} } // チャット用ソケット（生存者）には送らない
+    }
   }
   async alarm(){
     const a=this.arena;
-    const sockets=this.state.getWebSockets();
-    if(!a || sockets.length===0){ this.arena=null; return; }
+    if(!a || Object.keys(a.players).length===0){ this.arena=null; return; }
     a.tick++;
     if(a.phase==="playing"){
       a.ticksLeft--;
@@ -354,6 +464,10 @@ export class RoomDO {
       publicLog:d.publicLog, morningMsg:d.morningMsg||"", voteMsg:d.voteMsg||"", voteDetail:d.voteDetail||"",
       winner:d.winner||null, endReason:d.endReason||""
     };
+    v.chat = me ? (d.chat||[]).filter(m=>this.canSeeChat(me,m)).slice(-200) : [];
+    v.chatChannels = me ? this.chatChannels(me) : [];
+    v.chatEpoch = d.chatEpoch||0;
+    if(me && me.id===d.hostId) v.reports=(d.reports||[]).slice(-50);
     v.roleCfg = d.roleCfg || defaultRoles(d.players.length);
     v.knightStreak = !!d.knightStreak;
     if(me && d.phase!=="lobby"){
@@ -432,22 +546,25 @@ export class RoomDO {
       if(!this.data) return json({error:"部屋が見つかりません"},404);
       const me=this.auth({pid:Number(url.searchParams.get("pid")), token:url.searchParams.get("token")});
       if(!me) return new Response("auth error",{status:401});
-      if(me.alive || this.data.phase==="lobby" || this.data.phase==="end") return new Response("only dead players",{status:403});
       const pair=new WebSocketPair();
       this.state.acceptWebSocket(pair[1], [String(me.id)]);
-      this.arenaAddPlayer(me);
-      const cur=await this.state.storage.getAlarm();
-      if(cur===null) await this.state.storage.setAlarm(Date.now()+150);
+      // 霊界アリーナは死者だけ参加（生存者はチャット受信用ソケットのみ）
+      if(!me.alive && this.data.phase!=="lobby" && this.data.phase!=="end"){
+        this.arenaAddPlayer(me);
+        const cur=await this.state.storage.getAlarm();
+        if(cur===null) await this.state.storage.setAlarm(Date.now()+150);
+      }
       return new Response(null,{status:101, webSocket:pair[0]});
     }
     if(path==="/create"){
       const name=String(body.name||"").replace(/[<>&"'`]/g,"").trim().slice(0,12);
       if(!name) return json({error:"名前を入れてください"},400);
+      if(!nameAllowed(name)) return json({error:"その名前は使えません。別の名前を入れてください"},400);
       const pid=0;
       this.data={ room:url.searchParams.get("room")||"", hostId:pid, phase:"lobby", day:0,
         players:[{id:pid,name,token:token(),role:null,alive:true,lastSeen:Date.now()}],
         night:null, nightEndsAt:null, votes:{}, voteEndsAt:null, shotEndsAt:null, publicLog:["部屋が作られました"], seerResults:{}, seerHistory:{}, sageResults:{}, sageHistory:{}, mediumResult:null, mediumHistory:{}, roleCfg:null, knightStreak:false,
-        lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{} };
+        lastGuard:null, lastExecuted:null, morningMsg:"", voteMsg:"", voteDetail:"", winner:null, endReason:"", isPublic: body.public!==false, lastReg:0, afterWins:{}, chat:[], chatSeq:0, chatEpoch:0, reports:[], reportSeq:0 };
       await this.save();
       await this.syncRegistry();
       return json({room:this.data.room, pid, token:this.data.players[0].token});
@@ -458,6 +575,7 @@ export class RoomDO {
       if(this.data.phase!=="lobby") return json({error:"ゲームは既に始まっています"},400);
       const name=String(body.name||"").replace(/[<>&"'`]/g,"").trim().slice(0,12);
       if(!name) return json({error:"名前を入れてください"},400);
+      if(!nameAllowed(name)) return json({error:"その名前は使えません。別の名前を入れてください"},400);
       if(this.data.players.some(p=>p.name===name)) return json({error:"同じ名前の人がいます"},400);
       if(this.data.players.length>=30) return json({error:"部屋が満員です（最大30人）"},400);
       const pid=Math.max(...this.data.players.map(p=>p.id))+1;
@@ -509,6 +627,62 @@ export class RoomDO {
     const me=this.auth(body);
     if(!me) return json({error:"認証エラー"},401);
     me.lastSeen=Date.now();
+    if(path==="/chat"){
+      const ch=String(body.ch||"village");
+      const rawText=String(body.text||"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200);
+      if(!rawText) return json({error:"メッセージを入れてください"},400);
+      if(hasPersonalInfo(rawText)) return json({error:"電話番号・メールアドレス・URLは送信できません"},400);
+      const censoredResult=censorText(rawText);
+      const text=censoredResult.text;
+      const chk=this.chatSendCheck(me,ch);
+      if(!chk.ok) return json({error:chk.reason},403);
+      const now=Date.now();
+      if(now-(me.lastChatAt||0)<700) return json({error:"少し間隔をあけて送ってください"},429);
+      me.lastChatAt=now;
+      const d=this.data;
+      d.chat=d.chat||[]; d.chatSeq=(d.chatSeq||0)+1;
+      const m={id:d.chatSeq, epoch:d.chatEpoch||0, ch, pid:me.id, name:me.name, text, ts:now, day:d.day, phase:d.phase};
+      d.chat.push(m);
+      if(d.chat.length>400) d.chat=d.chat.slice(-400);
+      await this.save();
+      this.broadcastChat(m);
+      const v=this.view(me); if(censoredResult.censored) v.chatCensored=true;
+      return json(v);
+    }
+    if(path==="/chat-pin" || path==="/chat-delete" || path==="/chat-report"){
+      const d=this.data;
+      const m=(d.chat||[]).find(x=>x.id===Number(body.msgId) && (x.epoch||0)===(d.chatEpoch||0));
+      if(!m) return json({error:"メッセージが見つかりません"},404);
+      if(!this.canSeeChat(me,m)) return json({error:"そのメッセージは見られません"},403);
+      if(path==="/chat-report"){
+        if(m.pid===me.id) return json({error:"自分のメッセージは通報できません"},400);
+        d.reports=d.reports||[];
+        if(d.reports.some(r=>r.msgId===m.id && r.reporterId===me.id)) return json({error:"通報済みです"},400);
+        const reason=censorText(String(body.reason||"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,100)).text;
+        d.reportSeq=(d.reportSeq||0)+1;
+        d.reports.push({id:d.reportSeq, msgId:m.id, ch:m.ch, pid:m.pid, name:m.name, text:m.text,
+          reporterId:me.id, reporterName:me.name, reason, ts:Date.now()});
+        if(d.reports.length>100) d.reports=d.reports.slice(-100);
+        await this.save();
+        return json({ok:true, message:"ホストに通報しました"});
+      }
+      // ピン留め・削除はホストのみ（荒らし対応。ホストでも見えないチャンネルは操作不可）
+      if(me.id!==d.hostId) return json({error:"ホストだけができます"},403);
+      if(path==="/chat-pin"){
+        if(!m.pinned && d.chat.filter(x=>x.ch===m.ch && x.pinned).length>=5)
+          return json({error:"ピン留めはチャンネルごとに5件までです"},400);
+        m.pinned=!m.pinned;
+        await this.save();
+        this.broadcastChatEvent(m,{type:"chatPin", id:m.id, epoch:m.epoch||0, ch:m.ch, pinned:!!m.pinned});
+        return json(this.view(me));
+      }
+      // chat-delete
+      d.chat=d.chat.filter(x=>x!==m);
+      d.reports=(d.reports||[]).filter(r=>r.msgId!==m.id);
+      await this.save();
+      this.broadcastChatEvent(m,{type:"chatDelete", id:m.id, epoch:m.epoch||0, ch:m.ch});
+      return json(this.view(me));
+    }
     if(path==="/config"){
       if(me.id!==this.data.hostId) return json({error:"ホストだけが設定を変更できます"},403);
       if(this.data.phase!=="lobby") return json({error:"開始後は変更できません"},400);
@@ -535,6 +709,7 @@ export class RoomDO {
       const deck=[]; Object.keys(cfg).forEach(k=>{ for(let i=0;i<cfg[k];i++) deck.push(k); });
       shuffle(deck);
       this.data.players.forEach((p,i)=>{ p.role=deck[i]; p.alive=true; });
+      this.data.chat=(this.data.chat||[]).filter(m=>m.ch==="village");
       this.data.day=1; this.data.phase="night";
       this.data.night={kill:null, guard:null, seerActed:false, sageActed:false, knightActed:false, nekoActed:false, revive:null, curseFox:null, firstWhite:null};
       this.data.night.firstWhite=this.pickFirstWhite();
@@ -680,6 +855,7 @@ export class RoomDO {
       d.phase="lobby"; d.day=0; d.night=null; d.nightEndsAt=null; d.votes={}; d.voteEndsAt=null; d.shotEndsAt=null;
       d.lastGuard=null; d.lastExecuted=null; d.morningMsg=""; d.voteMsg=""; d.voteDetail="";
       d.winner=null; d.endReason=""; d.pendingHunter=null; d.seerResults={}; d.seerHistory={}; d.sageResults={}; d.sageHistory={}; d.mediumResult=null; d.mediumHistory={}; d.noVote=[];
+      d.chat=[]; d.chatEpoch=(d.chatEpoch||0)+1; d.reports=[];
       d.publicLog=["第"+d.matchNo+"試合目のロビーです。同じメンバーと設定で続けられます。ホストが開始してください"];
       d.players.forEach(p=>{ p.alive=true; p.left=false; p.role=null; p.nekoUsed=false; p.dictUsed=false; p.lastSeen=Date.now(); });
       await this.save();
